@@ -11,7 +11,8 @@
 
 ## 项目现状
 
-- [代码结构与模块职责](architecture/代码结构.md)：桌面端、渲染端与固件目录边界。
+- [代码结构与模块职责](architecture/代码结构.md)：模块边界与职责入口。
+- [核心运行流程](architecture/核心运行流程.md)：MIDI、IPC、SQLite、USB HID 与固件之间的数据流及协议边界。
 
 ## 其他入口
 
