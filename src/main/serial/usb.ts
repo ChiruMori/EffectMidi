@@ -1,7 +1,8 @@
-import hid from 'node-hid'
+﻿import hid from 'node-hid'
 import { CmdParser } from './cmds'
 import storage from '../storage'
 import { logger } from '../logger'
+import { sendServerNotify } from '../../preload/server-notify.mjs'
 
 const VENDOR_ID = 0x1209
 const PRODUCT_ID = 0x0666
@@ -31,12 +32,12 @@ const connectUsb = async (): Promise<void> => {
   const devices = hid.devices(VENDOR_ID, PRODUCT_ID)
   // logger.info('Devices:', devices)
   if (devices.length === 0) {
-    win?.webContents.send('no-usb')
+    if (win) sendServerNotify(win.webContents, 'no-usb')
     return
   }
   const usingPath = await storage.main.getEmbedded()
   if (!usingPath || devices.findIndex((d) => d.path === usingPath) < 0) {
-    win?.webContents.send('no-usb')
+    if (win) sendServerNotify(win.webContents, 'no-usb')
     return
   }
   device = await hid.HIDAsync.open(usingPath).catch(() => {
