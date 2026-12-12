@@ -22,13 +22,13 @@
 
 ### 特性
 
-![主界面](./doc/assets/main.jpg)
+![主界面](./docs/assets/main.jpg)
 
 所有配置均会保存到用户 `home` 目录的 `.effect-midi` 目录下，比如一个最常见的路径为 `C:/Users/Administrator/.effect-midi`，或者将其中的 `Administrator` 替换为你的用户名。
 
 而 `effect-midi.db` 数据库文件会保存在其中，便携版、安装版均从中读取配置，它是一个明文的 SQLite 数据库文件，你可以使用任何数据库管理工具打开它，查看其中的配置。
 
-![配置界面](./doc/assets/effect.jpg)
+![配置界面](./docs/assets/effect.jpg)
 
 本程序提供以下功能：
 
@@ -61,30 +61,30 @@
 
 ### 连线方案
 
-RP2040 系列，此外提供了 Fritzing 项目文件（`doc/effect-midi.rp2040.fzz`）：
-![RP2040](./doc/assets/effect-midi.fzz.jpg)
+RP2040 系列，此外提供了 Fritzing 项目文件（`docs/hardware/effect-midi.rp2040.fzz`）：
+![RP2040](./docs/assets/effect-midi.fzz.jpg)
 
 因为本项目的方案下，开发板直连电 PC，通常不需要外接电源
 
 如果 PC 供电不足也可以使用 5V 直流电源进行供电
 
-![RP2040 连线方案](./doc/assets/line_rp2040.jpg)
+![RP2040 连线方案](./docs/assets/line_rp2040.jpg)
 
 ### 程序烧录
 
 1. 下载本项目的代码，[Releases](https://github.com/ChiruMori/EffectMidi/releases) 中提供 Arduino 项目代码，解压后可以使用
 2. 使用 Arduino IDE 打开解压后的 `EffectMidi/EffectMidi.ino`，注意，项目代码非单文件，如果拷贝到其他目录，需要保持目录结构（`EffectMidi` 目录下文件完整）
 3. 安装对应开发板管理器（RP2040）：打开 Arduino IDE -> `文件` -> `首选项` -> `其他开发板管理器网址`，添加以下网址：`https://github.com/earlephilhower/arduino-pico/releases/download/global/package_rp2040_index.json`
-   ![添加 RP2040 开发板管理器](./doc/assets/tutorial01.png)
+   ![添加 RP2040 开发板管理器](./docs/assets/tutorial01.png)
 4. 点击确定，等待下载完毕
 5. 选择开发板：`工具` -> `开发板` -> 选择 `Raspberry Pi Pico` -> 对应型号的开发板
-   ![选择开发板](./doc/assets/tutorial02.png)
+   ![选择开发板](./docs/assets/tutorial02.png)
 6. 安装依赖库：`工具` -> `管理库` -> 搜索 `FastLED` 和 `Adafruit TinyUSB Library` -> 安装，如果需要 OLED 显示（需修改代码，仅测试使用，无实际功能），搜索 `Adafruit SSD1306` 和 `Adafruit GFX Library` 进行安装
-   ![安装依赖库](./doc/assets/tutorial03.png)
+   ![安装依赖库](./docs/assets/tutorial03.png)
 7. 选择 USB 方案：`工具` -> `USB Stack` -> 选择 `Adafruit TinyUSB`
-   ![选择 USB 方案](./doc/assets/tutorial04.png)
+   ![选择 USB 方案](./docs/assets/tutorial04.png)
 8. 编译并上传：点击左上角的 `上传`，注意，如果使用 RP2040，则烧录时需要在开发板通电前按住 `BOOTSEL` 按钮，使开发板以写入模式启动
-  ![编译并上传](./doc/assets/tutorial05.png)
+  ![编译并上传](./docs/assets/tutorial05.png)
 9.  烧录完成，开发板端程序重启，端点灯缓慢闪烁，表示程序正常启动，等待控制端连接
 
 ### 控制端程序

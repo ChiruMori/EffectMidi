@@ -1,11 +1,11 @@
-﻿# EffectMidi 开发指南
+# EffectMidi 开发指南
 
 ## 协作入口
 
 - Codex 是项目主要 AI 工具；开发者、AI Agent 与审查者默认使用中文沟通。新增或修改的 `specs/`、`docs/` 文档使用中文。
 - 开始工作前检查 `git status`、本宪章、[`docs/README.md`](docs/README.md) 以及相关代码/文档。保护已有工作区修改，不覆盖、重置、暂存或提交无关文件。
 - Spec Kit 研发阶段、文档维护职责见[`docs/development/研发流程.md`](docs/development/研发流程.md)。较大功能与跨模块改动按 `specify → clarify（需要时）→ plan → tasks → implement → review` 推进；明确的小修复可适当简化。
-- 测试、编码和 Git 操作遵循 `docs/development/测试规范.md`、`docs/development/编码规范.md` 和 `doc/git协作规范.md`。
+- 测试、编码和 Git 操作遵循 `docs/development/测试规范.md`、`docs/development/编码规范.md` 和 `docs/development/git协作规范.md`。
 
 ## 质量底线
 

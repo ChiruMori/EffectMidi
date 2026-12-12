@@ -1,4 +1,4 @@
-﻿# 文档目录
+# 文档目录
 
 `docs/` 维护当前项目事实与长期研发规范；迭代历史见根目录 `specs/`。按任务渐进阅读，无需一次加载全部专题。
 
@@ -7,6 +7,7 @@
 - [研发流程与 Spec Kit](development/研发流程.md)：工具、语言、流程选择及文档生命周期。
 - [测试规范](development/测试规范.md)：增量单测要求、隔离与报告。
 - [编码规范](development/编码规范.md)：可读性、命名、注释与适度设计。
+- [Git 协作规范](development/git协作规范.md)：分支、提交、PR 和本地提交钩子。
 
 ## 项目现状
 
@@ -14,7 +15,7 @@
 
 ## 其他入口
 
-- 分支、提交与 PR：[Git 协作规范](../doc/git协作规范.md)。
+- 硬件接线文件：[hardware/](hardware/)；README 图片资源：[assets/](assets/)。
 - 用户安装、使用、硬件和烧录：[中文 README](../README.md)、[English README](../README_EN.md)。
 - Spec Kit 项目级规则：[项目宪章](../.specify/memory/constitution.md)。
 
