@@ -4,8 +4,9 @@ import { useNotification } from '@renderer/components/basic/EmNotifacation'
 import { useState } from 'react'
 import C from '@renderer/common/colors'
 import lang from '@renderer/lang'
+import { usePlayback } from '@renderer/playback/PlaybackContext'
 
-export type MenuOptions = 'appearance' | 'devices' | 'led' | 'about'
+export type MenuOptions = 'appearance' | 'playback' | 'devices' | 'led' | 'about'
 
 export default function MenuItem({
   menuKey,
@@ -23,15 +24,19 @@ export default function MenuItem({
   const enableCom = useAppSelector(enableEmbeddedSelector)
   const { notify } = useNotification()
   const txt = lang()
+  const { locked, isLocked } = usePlayback()
 
   const [animating, setAnimating] = useState(false)
 
   return (
     <>
-      <div
-        className="menu-item cursor-pointer"
+      <button
+        type="button"
+        disabled={disabled || locked}
+        aria-current={isActive ? 'page' : undefined}
+        className="menu-item block w-full cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
         onClick={() => {
-          if (disabled) {
+          if (disabled || locked || isLocked()) {
             return
           }
           if (menuKey !== 'led' || enableCom) {
@@ -61,7 +66,7 @@ export default function MenuItem({
           className={`ani-bg animate__animated animate__fast absolute ${isActive ? 'animate__lightSpeedInLeft' : ''}`}
           style={{ backgroundImage: C(colorType).ingredient(45) }}
         ></div>
-      </div>
+      </button>
     </>
   )
 }

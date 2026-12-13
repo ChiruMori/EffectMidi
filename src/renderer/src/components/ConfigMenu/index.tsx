@@ -6,13 +6,16 @@ import { bgImgSelector, menuSelector } from '@renderer/config'
 import Lights from './Lights'
 import './index.styl'
 import About from './About'
-import { useState } from 'react'
 import { ChevronDoubleRightIcon } from '@heroicons/react/20/solid'
+import Playback from './Playback'
+import { usePlayback } from '@renderer/playback/PlaybackContext'
+import lang from '@renderer/lang'
 
 function ConfigMenu(): JSX.Element {
   const nowBgImg = useAppSelector(bgImgSelector)
   const menu = useAppSelector(menuSelector)
-  const [fold, setFold] = useState(false)
+  const { menuFolded: fold, setMenuFolded: setFold } = usePlayback()
+  const txt = lang()
 
   return (
     <>
@@ -37,6 +40,9 @@ function ConfigMenu(): JSX.Element {
       </div>
       <div className="fixed top-20 left-0 z-50">
         <button
+          type="button"
+          aria-label={txt(fold ? 'menu.expand' : 'menu.fold')}
+          aria-expanded={!fold}
           className="p-2 bg-neutral-800/50 text-gray-400 rounded-r-xl"
           onClick={() => setFold(!fold)}
         >
@@ -55,6 +61,7 @@ function ConfigMenu(): JSX.Element {
           </div>
           <div className="col-span-8 overflow-y-scroll overflow-x-hidden rounded-md bg-neutral-800/50 content-page">
             <Appearance hidden={menu !== 'appearance'} />
+            <Playback hidden={menu !== 'playback' || fold} />
             <Devices hidden={menu !== 'devices'} />
             <Lights hidden={menu !== 'led'} />
             <About hidden={menu !== 'about'} />

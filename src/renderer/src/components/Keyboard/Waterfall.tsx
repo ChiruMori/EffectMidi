@@ -7,27 +7,22 @@ import paddelDown from '@renderer/assets/pedaldown.svg'
 import Hanabi, { HanabiRef } from './Hanabi'
 import { useAppSelector } from '@renderer/common/store'
 import { particleSelector } from '@renderer/config'
+import { WaterfallModel } from './waterfallModel'
 
 export interface WaterfallProps {
   theme: ThemeTypeEnum
+  isLocked?: () => boolean
 }
 
 export interface WaterfallRef {
   rectBegin: (key: string, from: number, to: number) => void
   rectEnd: (key: string) => void
   setPadel: (padel: boolean) => void
+  clear: () => void
+  setPaused: (paused: boolean) => void
+  isDrained: () => boolean
 }
 
-interface Rect {
-  from: number
-  to: number
-  y?: number
-  height?: number
-  grow?: boolean
-}
-
-const minHeight = 5
-const padelAreaHeight = 20
 const padelPadding = 10
 const globalAlpha = 0.8
 
@@ -37,35 +32,21 @@ const Waterfall = React.forwardRef(
     const [active, setActive] = useState<boolean>(true)
     const canvasRef = useRef<HTMLCanvasElement | null>(null)
     const hanabiRef = useRef<HanabiRef>(null)
-    const rects = useRef(new Map<string, Rect>())
-    const padels = useRef<{ y: number; type: 'down' | 'up' }[]>([])
+    const model = useRef(new WaterfallModel())
+    const lastFrame = useRef<number | null>(null)
+    const isLockedRef = useRef(props.isLocked)
+    isLockedRef.current = props.isLocked
     const baseSpeed = useAppSelector(particleSelector).waterfallSpeed / 10
 
-    function step(): void {
-      rects.current.forEach((rect) => {
-        // 更新矩形位置、高度
-        if (rect.grow) {
-          rect.height = (rect.height ?? minHeight) + baseSpeed
-          // 触发粒子效果
-          const fromX = canvasRef.current!.width * rect.from
-          const toX = canvasRef.current!.width * rect.to
-          hanabiRef.current?.emitParticles(fromX, toX - fromX)
-        }
-        rect.y = (rect.y ?? canvasRef.current!.height) - baseSpeed
+    function step(deltaMs: number): void {
+      model.current.step(deltaMs, baseSpeed)
+      if (model.current.paused) return
+      model.current.rects.forEach((rect) => {
+        if (!rect.grow) return
+        const fromX = canvasRef.current!.width * rect.from
+        const toX = canvasRef.current!.width * rect.to
+        hanabiRef.current?.emitParticles(fromX, toX - fromX, deltaMs)
       })
-      // 移除不可见的矩形
-      for (const [key, rect] of rects.current) {
-        if (rect.y! + rect.height! < 0) {
-          rects.current.delete(key)
-        }
-      }
-
-      padels.current.forEach((padel) => {
-        // 更新踏板符号位置
-        padel.y -= baseSpeed
-      })
-      // 移除不可见的踏板符号
-      padels.current = padels.current.filter((padel) => padel.y > -padelAreaHeight)
     }
 
     function draw(ctx: CanvasRenderingContext2D): void {
@@ -79,7 +60,7 @@ const Waterfall = React.forwardRef(
       ctx.strokeStyle = '#fff'
       ctx.lineWidth = 2
       // 绘制矩形（圆角矩形，白色描边）
-      rects.current.forEach((rect) => {
+      model.current.rects.forEach((rect) => {
         const fromX = canvasRef.current!.width * rect.from
         const toX = canvasRef.current!.width * rect.to
         ctx.beginPath()
@@ -90,7 +71,7 @@ const Waterfall = React.forwardRef(
       })
       // 绘制踏板符号（SVG 文件）
       ctx.strokeStyle = C(theme)?.main ?? '#fff'
-      padels.current.forEach((padel) => {
+      model.current.pedals.forEach((padel) => {
         const img = new Image()
         ctx.beginPath()
         ctx.globalAlpha = globalAlpha
@@ -124,10 +105,11 @@ const Waterfall = React.forwardRef(
     useEffect(() => {
       const handleVisibilityChange = (): void => {
         const visible = document.visibilityState === 'visible'
-        setActive(visible)
-        if (!visible) {
-          rects.current.clear()
-          padels.current = []
+        const locked = isLockedRef.current?.() ?? false
+        setActive(visible || locked)
+        if (!visible && !locked) {
+          model.current.clear()
+          hanabiRef.current?.clear()
         }
       }
       document.addEventListener('visibilitychange', handleVisibilityChange)
@@ -139,26 +121,31 @@ const Waterfall = React.forwardRef(
       const ctx = canvas?.getContext('2d')
       let unmounted = false
 
-      const animate = (): void => {
+      let frameId = 0
+      lastFrame.current = null
+      const animate = (now: number): void => {
         if (unmounted || !active) {
           return
         }
         timer('Waterfall')
-        step()
+        const deltaMs = lastFrame.current === null ? 0 : now - lastFrame.current
+        lastFrame.current = now
+        step(deltaMs)
         draw(ctx!)
-        requestAnimationFrame(animate)
+        frameId = requestAnimationFrame(animate)
       }
 
       if (ctx) {
         canvas!.width = window.innerWidth
         canvas!.height = window.innerHeight
-        animate()
+        frameId = requestAnimationFrame(animate)
         window.addEventListener('resize', handleResize)
       }
 
       return (): void => {
         window.removeEventListener('resize', handleResize)
         unmounted = true
+        cancelAnimationFrame(frameId)
       }
     }, [theme, baseSpeed, active])
 
@@ -168,41 +155,39 @@ const Waterfall = React.forwardRef(
       () => ({
         rectBegin: (key: string, from: number, to: number): void => {
           // 页面不可见时，忽略新音符
-          if (!active) {
+          if (!active && !isLockedRef.current?.()) {
             return
           }
-          rects.current.set(key, {
-            from,
-            to,
-            grow: true,
-            y: canvasRef.current!.height - minHeight,
-            height: minHeight
-          })
+          model.current.begin(key, from, to, canvasRef.current!.height)
         },
         rectEnd: (key: string): void => {
           // 页面不可见时，仍处理音符的释放，防止恢复可见后，音符不自动释放
-          const target = rects.current.get(key)
-          if (target) {
-            target.grow = false
-            rects.current.delete(key)
-            const randomKey = key + Math.random()
-            rects.current.set(randomKey, target)
-          }
+          model.current.end(key)
         },
         setPadel: (down: boolean): void => {
           // 页面不可见时，忽略踏板事件
-          if (!active) {
+          if (!active && !isLockedRef.current?.()) {
             return
           }
           if (canvasRef.current === null) return
-          if (down) {
-            padels.current.push({ y: canvasRef.current!.height, type: 'down' })
-          } else {
-            padels.current.push({ y: canvasRef.current!.height, type: 'up' })
-          }
-        }
+          model.current.setPedal(down, canvasRef.current.height)
+        },
+        clear: (): void => {
+          model.current.clear()
+          lastFrame.current = null
+          hanabiRef.current?.clear()
+          const canvas = canvasRef.current
+          canvas?.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height)
+        },
+        setPaused: (paused: boolean): void => {
+          model.current.setPaused(paused)
+          lastFrame.current = null
+          hanabiRef.current?.setPaused(paused)
+        },
+        isDrained: (): boolean =>
+          model.current.isDrained() && (hanabiRef.current?.isDrained() ?? true)
       }),
-      [rects, padels, active]
+      [active]
     )
 
     return (

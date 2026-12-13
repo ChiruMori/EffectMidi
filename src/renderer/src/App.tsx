@@ -6,6 +6,8 @@ import Filefiles from './components/effects/Firefiles'
 import { useAppSelector } from './common/store'
 import { useEffect } from 'react'
 import { NotificationProvider } from './components/basic/EmNotifacation'
+import { PlaybackProvider } from './playback/PlaybackContext'
+import PlaybackStatus from './playback/PlaybackStatus'
 
 function App(): JSX.Element {
   const theme = useAppSelector(themeSelector)
@@ -22,8 +24,11 @@ function App(): JSX.Element {
       <NotificationProvider>
         {particleConfig.enableFirefiles && <Filefiles theme={theme} />}
         {particleConfig.enableClickGranule && <ClickGranule theme={theme} />}
-        <ConfigMenu />
-        <Keyboard />
+        <PlaybackProvider>
+          <ConfigMenu />
+          <Keyboard />
+          <PlaybackStatus />
+        </PlaybackProvider>
       </NotificationProvider>
     </>
   )
