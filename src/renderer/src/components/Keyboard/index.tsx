@@ -4,6 +4,7 @@ import C from '@renderer/common/colors'
 import { particleSelector, statisticsSlice, themeSelector } from '@renderer/config'
 import { useEffect, useState, useCallback, useRef } from 'react'
 import ipcClient from '@renderer/common/ipcClient'
+import { createStatisticsBatcher } from '@renderer/common/statisticsBatcher.mjs'
 import midi from './midi'
 import Waterfall, { WaterfallRef } from './Waterfall'
 import './index.styl'
@@ -32,37 +33,13 @@ export default function Keyboard(): JSX.Element {
   }
 
   // 每秒最多更新一次统计信息
-  let statisticsTimer: NodeJS.Timeout | null = null
-  let padelIncr = 0
-  let keyIncr = 0
-  let updatePadel = false
+  const statisticsBatcher = useRef(
+    createStatisticsBatcher({
+      addScores: (count) => dispatch(statisticsSlice.actions.incrScore(count)),
+      addPaddles: (count) => dispatch(statisticsSlice.actions.incrPaddle(count))
+    })
+  )
 
-  const updateStatistics = (padel = false): void => {
-    if (padel) {
-      padelIncr += 1
-    } else {
-      keyIncr += 1
-    }
-    if (statisticsTimer === null) {
-      statisticsTimer = setTimeout(() => {
-        if (updatePadel && padelIncr > 0) {
-          dispatch(statisticsSlice.actions.incrPaddle(padelIncr))
-          padelIncr = 0
-          updatePadel = false
-          statisticsTimer = null
-          return
-        }
-        if (keyIncr > 0) {
-          dispatch(statisticsSlice.actions.incrScore(keyIncr))
-          keyIncr = 0
-          updatePadel = true
-          statisticsTimer = null
-        }
-      }, 1000)
-    }
-  }
-
-  // 处理键盘事件，使用useCallback稳定事件处理器
   const handleKeyDown = useCallback((index: number): void => {
     const targetScore = Score.fromMidi(index)
     const key = targetScore.toString()
@@ -75,7 +52,7 @@ export default function Keyboard(): JSX.Element {
     })
     const [beginPerct, endPerct] = targetScore.getPerct(1 / whiteKeyCnt, (1 / whiteKeyCnt) * 0.6)
     waterfallRef.current?.rectBegin(key, beginPerct, endPerct)
-    updateStatistics()
+    statisticsBatcher.current.addScore()
   }, [])
 
   const handleKeyUp = useCallback((index: number): void => {
@@ -99,7 +76,7 @@ export default function Keyboard(): JSX.Element {
       keyUp: handleKeyUp,
       paddleToggle: (down) => {
         if (down) {
-          updateStatistics(true)
+          statisticsBatcher.current.addPaddle()
         }
         waterfallRef.current?.setPadel(down)
       }
@@ -108,9 +85,7 @@ export default function Keyboard(): JSX.Element {
       window.api.offEvent('midi-keydown')
       window.api.offEvent('midi-keyup')
       midi.disconnectDevice()
-      if (statisticsTimer) {
-        clearTimeout(statisticsTimer)
-      }
+      statisticsBatcher.current.dispose()
     }
   }, [handleKeyDown, handleKeyUp])
 

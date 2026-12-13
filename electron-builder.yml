@@ -9,7 +9,7 @@ files:
   - '!{.eslintignore,eslint.config.cjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,effect-midi.db,README.md}'
   - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
-  - '!**/doc/*'
+  - '!**/docs/**'
 asarUnpack:
   - resources/**
 win:

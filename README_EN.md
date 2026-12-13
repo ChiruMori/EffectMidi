@@ -19,13 +19,13 @@ This project is inspired by [Effect_Piano_light_controller](https://github.com/e
 
 ### Features
 
-![Main Interface](./doc/main.jpg)
+![Main Interface](./docs/assets/main.jpg)
 
 All configurations are saved to the `.effect-midi` directory in the user's `home` directory, for example, a common path would be `C:/Users/Administrator/.effect-midi`, or replace `Administrator` with your username.
 
 The `effect-midi.db` database file is saved within this directory, and both portable and installed versions read configurations from it. It's a plain text SQLite database file that you can open with any database management tool to view the configurations.
 
-![Configuration Interface](./doc/effect.jpg)
+![Configuration Interface](./docs/assets/effect.jpg)
 
 This program provides the following features:
 
@@ -58,30 +58,30 @@ All components in the control interface except the bottom keyboard component can
 
 ### Wiring Scheme
 
-RP2040 series, additionally provides Fritzing project file (`doc/effect-midi.rp2040.fzz`):
-![RP2040](./doc/effect-midi.fzz.jpg)
+RP2040 series, additionally provides Fritzing project file (`docs/hardware/effect-midi.rp2040.fzz`):
+![RP2040](./docs/assets/effect-midi.fzz.jpg)
 
 Since the development board is directly connected to the PC in this project's solution, external power supply is usually not needed.
 
 If PC power supply is insufficient, you can use a 5V DC power supply.
 
-![RP2040 Wiring Scheme](./doc/line_rp2040.jpg)
+![RP2040 Wiring Scheme](./docs/assets/line_rp2040.jpg)
 
 ### Program Flashing
 
 1. Download the project code. [Releases](https://github.com/ChiruMori/EffectMidi/releases) provides Arduino project code that can be used after extraction
 2. Use Arduino IDE to open the extracted `EffectMidi/EffectMidi.ino`. Note that the project code is not a single file; if copied to other directories, the directory structure must be maintained (complete files under the `EffectMidi` directory)
 3. Install the corresponding development board manager (RP2040): Open Arduino IDE -> `File` -> `Preferences` -> `Additional Boards Manager URLs`, add the following URL: `https://github.com/earlephilhower/arduino-pico/releases/download/global/package_rp2040_index.json`
-   ![Add RP2040 Board Manager](./doc/tutorial01.png)
+   ![Add RP2040 Board Manager](./docs/assets/tutorial01.png)
 4. Click OK and wait for the download to complete
 5. Select the board: `Tools` -> `Board` -> Select `Raspberry Pi Pico` -> corresponding model development board
-   ![Select Board](./doc/tutorial02.png)
+   ![Select Board](./docs/assets/tutorial02.png)
 6. Install dependency libraries: `Tools` -> `Manage Libraries` -> Search for `FastLED` and `Adafruit TinyUSB Library` -> Install. If OLED display is needed (requires code modification, test use only, no actual functionality), search for `Adafruit SSD1306` and `Adafruit GFX Library` to install
-   ![Install Dependency Libraries](./doc/tutorial03.png)
+   ![Install Dependency Libraries](./docs/assets/tutorial03.png)
 7. Select USB scheme: `Tools` -> `USB Stack` -> Select `Adafruit TinyUSB`
-   ![Select USB Scheme](./doc/tutorial04.png)
+   ![Select USB Scheme](./docs/assets/tutorial04.png)
 8. Compile and upload: Click the `Upload` button in the top-left corner. Note that if using RP2040, you need to hold the `BOOTSEL` button before powering on the development board during flashing to start the board in write mode
-  ![Compile and Upload](./doc/tutorial05.png)
+  ![Compile and Upload](./docs/assets/tutorial05.png)
 9.  After flashing is complete, the development board program restarts. The endpoint LEDs slowly blink, indicating the program has started normally and is waiting for control side connection
 
 ### Control Program
