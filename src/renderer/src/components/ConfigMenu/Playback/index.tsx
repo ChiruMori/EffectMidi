@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import lang from '@renderer/lang'
 import { usePlayback } from '@renderer/playback/PlaybackContext'
 import { createPlaybackEvents, parseMidiFile, type MidiTrack } from '@renderer/playback/midi'
+import { getInstrumentOptions } from '@renderer/playback/instruments'
+import EmSelect from '@renderer/components/basic/EmSelect'
 
 const buttonClass =
   'rounded-lg bg-white/10 px-3 py-1.5 text-sm text-white hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-40'
@@ -14,6 +16,7 @@ export default function Playback({ hidden }: { hidden: boolean }): JSX.Element {
   const [fileName, setFileName] = useState('')
   const [reading, setReading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [instrument, setInstrument] = useState('Piano')
   const readSequence = useRef(0)
   const playbackRef = useRef(playback)
   playbackRef.current = playback
@@ -63,7 +66,7 @@ export default function Playback({ hidden }: { hidden: boolean }): JSX.Element {
     if (playback.locked || reading || selectedTracks.length === 0) return
     setError(null)
     try {
-      await playback.start(createPlaybackEvents(tracks, selectedTracks))
+      await playback.start(createPlaybackEvents(tracks, selectedTracks), instrument)
     } catch {
       setError(txt('playback.audio-error'))
     }
@@ -77,7 +80,7 @@ export default function Playback({ hidden }: { hidden: boolean }): JSX.Element {
     }
     setError(null)
     try {
-      await playback.preview(track)
+      await playback.preview(track, instrument)
     } catch {
       setError(txt('playback.audio-error'))
     }
@@ -96,21 +99,18 @@ export default function Playback({ hidden }: { hidden: boolean }): JSX.Element {
           accept=".mid,.midi"
           disabled={playback.locked}
           onChange={(event) => void selectFile(event)}
-          className="block w-full rounded-lg bg-white/5 p-2 text-sm disabled:opacity-40"
+          className="mt-3 block w-full cursor-pointer rounded-lg border-none bg-white/5 py-1.5 pl-3 pr-2 text-sm/6 text-white file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-1.5 file:text-sm file:text-white/80 hover:file:bg-white/20 focus:outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white/25 disabled:cursor-not-allowed disabled:opacity-40"
         />
         {fileName && <span className="block break-all text-sm text-white/60">{fileName}</span>}
       </label>
-      <label className="block space-y-2 py-2">
-        <span className="block text-lg font-medium">{txt('playback.instrument')}</span>
-        <select
-          aria-label={txt('playback.instrument')}
-          defaultValue="piano"
-          disabled={playback.locked}
-          className="block w-full rounded-lg bg-neutral-800/50 px-3 py-2 text-sm disabled:opacity-40"
-        >
-          <option value="piano">Piano</option>
-        </select>
-      </label>
+      <EmSelect
+        label={txt('playback.instrument')}
+        description={txt('playback.instrument-desc')}
+        options={getInstrumentOptions()}
+        initValue={instrument}
+        disabled={playback.locked}
+        onChange={(value) => setInstrument(value)}
+      />
       {reading && <p role="status">{txt('playback.reading')}</p>}
       {(error || playback.error) && <p role="alert">{error || playback.error}</p>}
       {tracks.length > 0 && (

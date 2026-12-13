@@ -206,6 +206,20 @@ function collectTimedEvents(data: MidiData): { events: TimedEvent[]; trackEnds: 
   return { events, trackEnds }
 }
 
+/** midi-file 将元事件文本按单字节映射为字符；还原原始字节后再尝试常见编码。 */
+export function decodeTrackName(text: string): string {
+  const bytes = new Uint8Array(Array.from(text, (character) => character.charCodeAt(0) & 0xff))
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    try {
+      return new TextDecoder('gb18030', { fatal: true }).decode(bytes)
+    } catch {
+      return text
+    }
+  }
+}
+
 function createTickToSeconds(events: TimedEvent[], division: number, header: MidiData['header']) {
   if (division < 0) {
     const framesPerSecond = header.framesPerSecond === 29 ? 30000 / 1001 : header.framesPerSecond
@@ -274,7 +288,11 @@ export function parseMidiFile(bytes: Uint8Array): MidiArrangement {
     const toSeconds = createTickToSeconds(events, division, data.header)
     const tracks: MidiTrack[] = data.tracks.map((track, index) => {
       const name = track.find((event) => event.type === 'trackName')
-      return { index, name: name?.text.trim() || `轨道 ${index + 1}`, notes: [] }
+      return {
+        index,
+        name: name ? decodeTrackName(name.text).trim() || `轨道 ${index + 1}` : `轨道 ${index + 1}`,
+        notes: []
+      }
     })
     const active = new Map<string, MidiNote[]>()
 

@@ -5,6 +5,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MidiTrack, PlaybackEvent } from '@renderer/playback/midi'
 import Playback from './index'
 
+globalThis.ResizeObserver ??= class {
+  observe(): void {
+    void 0
+  }
+  unobserve(): void {
+    void 0
+  }
+  disconnect(): void {
+    void 0
+  }
+}
+
 const mocks = vi.hoisted(() => ({
   playback: {
     locked: false,
@@ -15,8 +27,8 @@ const mocks = vi.hoisted(() => ({
     error: null as string | null,
     menuFolded: false,
     setMenuFolded: vi.fn(),
-    start: vi.fn<(events: PlaybackEvent[]) => Promise<void>>(),
-    preview: vi.fn<(track: MidiTrack) => Promise<void>>(),
+    start: vi.fn<(events: PlaybackEvent[], instrument?: string) => Promise<void>>(),
+    preview: vi.fn<(track: MidiTrack, instrument?: string) => Promise<void>>(),
     stop: vi.fn(),
     togglePause: vi.fn()
   },
@@ -98,7 +110,9 @@ describe('播放文件与轨道选择', () => {
   it('接受 MIDI 文件并显示轨名、音符数和唯一 Piano 音色', async () => {
     render(<Playback hidden={false} />)
     expect(screen.getByLabelText('playback.file').getAttribute('accept')).toBe('.mid,.midi')
+    fireEvent.click(screen.getByRole('button', { name: 'playback.instrument' }))
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Piano'])
+    fireEvent.click(screen.getByRole('option', { name: 'Piano' }))
     expect(
       (screen.getByRole('button', { name: 'playback.start' }) as HTMLButtonElement).disabled
     ).toBe(true)
@@ -136,7 +150,7 @@ describe('播放文件与轨道选择', () => {
     await loadTracks()
     fireEvent.click(screen.getByRole('checkbox', { name: 'Bass 2 playback.notes' }))
     fireEvent.click(screen.getByRole('button', { name: 'playback.start' }))
-    await waitFor(() => expect(mocks.playback.start).toHaveBeenCalledWith(events))
+    await waitFor(() => expect(mocks.playback.start).toHaveBeenCalledWith(events, 'Piano'))
     expect(mocks.events).toHaveBeenCalledWith(tracks, [1])
     expect(mocks.playback.setMenuFolded).not.toHaveBeenCalled()
   })
@@ -242,7 +256,7 @@ describe('预览与会话锁定', () => {
     await loadTracks()
     fireEvent.click(screen.getByRole('checkbox', { name: 'Melody 1 playback.notes' }))
     fireEvent.click(screen.getByRole('button', { name: 'playback.preview Melody' }))
-    expect(mocks.playback.preview).toHaveBeenCalledWith(tracks[1])
+    expect(mocks.playback.preview).toHaveBeenCalledWith(tracks[1], 'Piano')
     expect(
       (screen.getByRole('checkbox', { name: 'Melody 1 playback.notes' }) as HTMLInputElement)
         .checked
@@ -252,7 +266,7 @@ describe('预览与会话锁定', () => {
     fireEvent.click(screen.getByRole('button', { name: 'playback.stop-preview Melody' }))
     expect(mocks.playback.stop).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByRole('button', { name: 'playback.preview Bass' }))
-    expect(mocks.playback.preview).toHaveBeenLastCalledWith(tracks[2])
+    expect(mocks.playback.preview).toHaveBeenLastCalledWith(tracks[2], 'Piano')
   })
 
   it('更换文件时停止当前预览', async () => {
@@ -293,7 +307,7 @@ describe('预览与会话锁定', () => {
       view.rerender(<Playback hidden={false} />)
       for (const control of [
         screen.getByLabelText('playback.file'),
-        screen.getByRole('combobox'),
+        screen.getByRole('button', { name: 'playback.instrument' }),
         ...screen.getAllByRole('checkbox'),
         screen.getByRole('button', { name: 'playback.preview Melody' }),
         screen.getByRole('button', { name: 'playback.preview Bass' }),

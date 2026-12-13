@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { PlaybackSession, type KeyboardPlaybackPort, type PlaybackSnapshot } from './session'
 import type { MidiTrack, PlaybackEvent } from './midi'
+import type { InstrumentName } from './instruments'
 
 export type { KeyboardPlaybackPort } from './session'
 
@@ -16,8 +17,8 @@ interface PlaybackContextValue extends PlaybackSnapshot {
   isLocked(): boolean
   registerKeyboard(port: KeyboardPlaybackPort): () => void
   setMenuFolded(folded: boolean): void
-  start(events: PlaybackEvent[]): Promise<void>
-  preview(track: MidiTrack): Promise<void>
+  start(events: PlaybackEvent[], instrument?: InstrumentName): Promise<void>
+  preview(track: MidiTrack, instrument?: InstrumentName): Promise<void>
   stop(): void
   togglePause(): Promise<void>
 }

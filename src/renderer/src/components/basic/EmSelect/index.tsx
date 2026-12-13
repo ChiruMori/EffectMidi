@@ -15,6 +15,7 @@ import { EmFormProps } from '../types'
 interface EmSelectProps extends EmFormProps<string> {
   options: { label: string; val: string }[]
   suffixBtn?: JSX.Element
+  disabled?: boolean
 }
 
 export default function EmSelect({
@@ -23,7 +24,8 @@ export default function EmSelect({
   options,
   onChange,
   initValue,
-  suffixBtn = undefined
+  suffixBtn = undefined,
+  disabled = false
 }: EmSelectProps): JSX.Element {
   const [selected, setSelected] = useState(initValue)
   const txt = lang()
@@ -39,6 +41,7 @@ export default function EmSelect({
         <Description className="text-sm/6 text-white/50 mb-2">{description}</Description>
         <Listbox
           value={selected}
+          disabled={disabled}
           onChange={(val) => {
             const cancel = onChange && onChange(val)
             if (cancel) {
@@ -50,7 +53,7 @@ export default function EmSelect({
         >
           <div className="w-full flex gap-1">
             <ListboxButton
-              className="grow relative block rounded-lg bg-white/5 py-1.5 pr-8 pl-3 text-left text-sm/6 text-white
+              className="grow relative block rounded-lg bg-white/5 py-1.5 pr-8 pl-3 text-left text-sm/6 text-white disabled:cursor-not-allowed disabled:opacity-40
            focus:outline-none data-[focus]:outline-2 data-[focus]:-outline-offset-2 data-[focus]:outline-white/25"
             >
               {options.filter((o) => o.val === selected)[0]?.label ??

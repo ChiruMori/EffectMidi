@@ -1,6 +1,23 @@
 import { describe, expect, it } from 'vitest'
 import { writeMidi, type MidiData, type MidiEvent } from 'midi-file'
-import { createPlaybackEvents, createPreviewEvents, parseMidiFile, type MidiTrack } from './midi'
+import {
+  createPlaybackEvents,
+  createPreviewEvents,
+  decodeTrackName,
+  parseMidiFile,
+  type MidiTrack
+} from './midi'
+
+describe('MIDI 轨道名称编码', () => {
+  it('恢复 UTF-8 编码名称，并回退解码 GB18030 名称', () => {
+    const asSingleByteText = (value: string): string =>
+      Array.from(new TextEncoder().encode(value), (byte) => String.fromCharCode(byte)).join('')
+    expect(decodeTrackName(asSingleByteText('旋律'))).toBe('旋律')
+    const gbBytes = new Uint8Array([0xd0, 0xfd, 0xc2, 0xc9])
+    const gbName = Array.from(gbBytes, (byte) => String.fromCharCode(byte)).join('')
+    expect(decodeTrackName(gbName)).toBe('旋律')
+  })
+})
 
 function makeMidi(
   tracks: MidiData['tracks'],

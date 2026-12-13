@@ -1,5 +1,6 @@
 import { createPreviewEvents, type MidiTrack, type PlaybackEvent } from './midi'
 import { Sampler } from './sampler'
+import type { InstrumentName } from './instruments'
 import { PlaybackTransport, type PlaybackState, type PlaybackTransportPorts } from './transport'
 
 export interface KeyboardPlaybackPort {
@@ -77,16 +78,16 @@ export class PlaybackSession {
 
   setMenuFolded = (menuFolded: boolean): void => this.update({ menuFolded })
 
-  start = async (events: PlaybackEvent[]): Promise<void> => {
+  start = async (events: PlaybackEvent[], instrument: InstrumentName = 'Piano'): Promise<void> => {
     if (this.snapshot.locked || events.length === 0) return
-    await this.prepare(events, null)
+    await this.prepare(events, null, instrument)
   }
 
-  preview = async (track: MidiTrack): Promise<void> => {
+  preview = async (track: MidiTrack, instrument: InstrumentName = 'Piano'): Promise<void> => {
     if (this.snapshot.locked) return
     const events = createPreviewEvents(track)
     if (events.length === 0) return
-    await this.prepare(events, track.index)
+    await this.prepare(events, track.index, instrument)
   }
 
   stop = (): void => {
@@ -137,7 +138,11 @@ export class PlaybackSession {
     this.audio = null
   }
 
-  private async prepare(events: PlaybackEvent[], previewTrack: number | null): Promise<void> {
+  private async prepare(
+    events: PlaybackEvent[],
+    previewTrack: number | null,
+    instrument: InstrumentName
+  ): Promise<void> {
     this.stop()
     const generation = this.generation
     const locked = previewTrack === null
@@ -145,7 +150,7 @@ export class PlaybackSession {
     if (locked) this.keyboard?.clear()
     try {
       this.audio ??= (this.options.createSampler ?? ((): Sampler => new Sampler()))()
-      await this.audio.load()
+      await this.audio.load(instrument)
       if (generation !== this.generation) return
       await this.audio.resume()
       if (generation !== this.generation) return

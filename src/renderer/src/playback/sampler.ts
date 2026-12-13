@@ -54,7 +54,7 @@ export class Sampler {
   async load(instrument: InstrumentName = 'Piano'): Promise<void> {
     this.assertUsable()
     const definition = INSTRUMENTS[instrument]
-    if (!definition) throw new Error(`未知音色 ${instrument}`)
+    if (!definition?.samples.length) throw new Error(`音色“${instrument}”没有可用采样`)
     const version = ++this.loadVersion
     const samples = await Promise.all(
       definition.samples.map(async (sample) => ({

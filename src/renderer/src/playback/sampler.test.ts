@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+﻿import { afterEach, describe, expect, it, vi } from 'vitest'
 import { INSTRUMENTS, type InstrumentName } from './instruments'
 import { Sampler, type SampleFetch, type SamplerAudioContext } from './sampler'
 
@@ -41,7 +41,7 @@ function createAudioMock(): {
   buffers: AudioBuffer[]
 } {
   const sources: MockSource[] = []
-  const buffers = [{ duration: 10 }, { duration: 10 }] as AudioBuffer[]
+  const buffers = Array.from({ length: 8 }, () => ({ duration: 10 })) as AudioBuffer[]
   const context = {
     currentTime: 0,
     destination: {} as AudioDestinationNode,
@@ -69,7 +69,7 @@ function createAudioMock(): {
     ok: true,
     status: 200,
     arrayBuffer: async (): Promise<ArrayBuffer> =>
-      new Uint8Array([url === INSTRUMENTS.Piano.samples[0].url ? 0 : 1]).buffer
+      new Uint8Array([INSTRUMENTS.Piano.samples.findIndex((sample) => sample.url === url)]).buffer
   }))
   context.decodeAudioData.mockImplementation(async (...args: ArrayBuffer[]) => {
     return buffers[new Uint8Array(args[0])[0]]
@@ -97,8 +97,8 @@ describe('采样加载与缓存', () => {
     const { sampler, fetchSample, context } = createSampler()
     await Promise.all([sampler.load(), sampler.load('Piano')])
     await sampler.load()
-    expect(fetchSample).toHaveBeenCalledTimes(2)
-    expect(context.decodeAudioData).toHaveBeenCalledTimes(2)
+    expect(fetchSample).toHaveBeenCalledTimes(8)
+    expect(context.decodeAudioData).toHaveBeenCalledTimes(8)
     expect(context.resume).not.toHaveBeenCalled()
     for (const sample of INSTRUMENTS.Piano.samples) {
       expect(fetchSample).toHaveBeenCalledWith(sample.url, { signal: expect.any(AbortSignal) })
@@ -119,7 +119,7 @@ describe('采样加载与缓存', () => {
     await sampler.dispose()
     expect(AudioContextMock).toHaveBeenCalledOnce()
     expect(context.close).toHaveBeenCalledOnce()
-    expect(fetchSample).toHaveBeenCalledTimes(2)
+    expect(fetchSample).toHaveBeenCalledTimes(8)
   })
 
   it('加载期间不能使用未就绪的音色', async () => {
@@ -134,7 +134,7 @@ describe('采样加载与缓存', () => {
 
   it('拒绝未知音色且不发起请求', async () => {
     const { sampler, fetchSample } = createSampler()
-    await expect(sampler.load('Missing' as InstrumentName)).rejects.toThrow('未知音色')
+    await expect(sampler.load('Missing' as InstrumentName)).rejects.toThrow('没有可用采样')
     expect(fetchSample).not.toHaveBeenCalled()
   })
 
@@ -163,7 +163,7 @@ describe('采样加载与缓存', () => {
       }
       await expect(sampler.load()).rejects.toThrow(failure === 'HTTP' ? /HTTP 404/u : /失败/u)
       await sampler.load()
-      expect(fetchSample).toHaveBeenCalledTimes(3)
+      expect(fetchSample).toHaveBeenCalledTimes(9)
       await sampler.resume()
       sampler.noteOn(46)
     }
@@ -176,8 +176,12 @@ describe('音域、半音变调与停止', () => {
     for (let pitch = 21; pitch <= 108; pitch++) {
       sampler.noteOn(pitch)
       const source = sources[sources.length - 1]
-      const root = pitch <= 64 ? 46 : 82
-      expect(source.buffer).toBe(buffers[pitch <= 64 ? 0 : 1])
+      const root = INSTRUMENTS.Piano.samples.reduce((nearest, sample) =>
+        Math.abs(pitch - sample.pitch) < Math.abs(pitch - nearest.pitch) ? sample : nearest
+      ).pitch
+      expect(source.buffer).toBe(
+        buffers[INSTRUMENTS.Piano.samples.findIndex((sample) => sample.pitch === root)]
+      )
       expect(source.playbackRate.value).toBeCloseTo(2 ** ((pitch - root) / 12))
       expect(source.loop).toBe(true)
       expect(source.loopStart).toBe(8)
@@ -250,28 +254,28 @@ describe('激活、暂停与恢复', () => {
 
   it('暂停保存变调后的采样 offset，多次暂停恢复排除暂停期间经过的时间', async () => {
     const { sampler, context, sources } = await createReadySampler()
-    sampler.noteOn(58)
+    sampler.noteOn(60)
     context.currentTime = 1.5
     sampler.pause()
     sampler.pause()
     expect(sources[0].stop).toHaveBeenCalledOnce()
     context.currentTime = 100
     await sampler.resume()
-    expect(sources[1].start).toHaveBeenCalledWith(0, 3)
+    expect(sources[1].start).toHaveBeenCalledWith(0, 1.5)
     context.currentTime = 101
     sampler.pause()
     context.currentTime = 200
     await sampler.resume()
-    expect(sources[2].start).toHaveBeenCalledWith(0, 5)
+    expect(sources[2].start).toHaveBeenCalledWith(0, 2.5)
   })
 
   it.each([
-    [4.5, 9],
-    [5, 8],
-    [12.25, 8.5]
+    [4.5, 4.5],
+    [5, 5],
+    [12.25, 8.25]
   ])('播放 %s 秒后暂停，offset 正确落在起音或循环区间 %s', async (elapsed, offset) => {
     const { sampler, context, sources } = await createReadySampler()
-    sampler.noteOn(58)
+    sampler.noteOn(60)
     context.currentTime = elapsed
     sampler.pause()
     await sampler.resume()
@@ -337,8 +341,8 @@ describe('激活、暂停与恢复', () => {
 
   it('恢复中部分声部启动失败时重新暂停，重试保留各自 offset', async () => {
     const { sampler, context, sources } = await createReadySampler()
-    sampler.noteOn(46)
-    sampler.noteOn(82)
+    sampler.noteOn(60)
+    sampler.noteOn(72)
     context.currentTime = 2
     sampler.pause()
     const createSource = context.createBufferSource.getMockImplementation()!
@@ -391,7 +395,7 @@ describe('销毁与异步取消', () => {
     const decoded = deferred<AudioBuffer>()
     context.decodeAudioData.mockReturnValue(decoded.promise)
     const loading = sampler.load()
-    await vi.waitFor(() => expect(context.decodeAudioData).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(context.decodeAudioData).toHaveBeenCalledTimes(8))
     await sampler.dispose()
     decoded.resolve(buffers[0])
     await expect(loading).rejects.toThrow('采样器已销毁')
