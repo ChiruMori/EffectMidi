@@ -4,7 +4,7 @@ import lang from '@renderer/lang'
 export default function PlaybackStatus(): JSX.Element | null {
   const { locked, stage, countdown, menuFolded } = usePlayback()
   const txt = lang()
-  if (!locked || !menuFolded || stage === 'playing') return null
+  if (!locked || !menuFolded || stage === 'playing' || stage === 'draining') return null
   const status = stage === 'countdown' ? String(countdown) : txt(`playback.status-${stage}`)
   return (
     <div

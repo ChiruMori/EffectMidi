@@ -4,6 +4,7 @@ import { StrictMode } from 'react'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { KeyboardPlaybackPort } from '@renderer/playback/PlaybackContext'
+import { createPlaybackEvents } from '@renderer/playback/midi'
 import Keyboard from './index'
 
 const mocks = vi.hoisted(() => ({
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   },
   canvas: {
     clear: vi.fn(),
+    rectBegin: vi.fn(),
     rectEnd: vi.fn(),
     setPaused: vi.fn(),
     isDrained: vi.fn(() => true)
@@ -49,7 +51,6 @@ vi.mock('@renderer/components/Keyboard/Waterfall', async () => {
   return {
     default: React.forwardRef((_props, ref) => {
       React.useImperativeHandle(ref, () => ({
-        rectBegin: vi.fn(),
         setPadel: vi.fn(),
         ...mocks.canvas
       }))
@@ -64,6 +65,10 @@ vi.mock('@renderer/common/statisticsBatcher.mjs', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.ipc.keyDown.mockReset()
+  mocks.ipc.keyUp.mockReset()
+  mocks.canvas.rectBegin.mockReset()
+  mocks.canvas.rectEnd.mockReset()
   mocks.playback.locked = false
   mocks.playback.isLocked.mockReturnValue(false)
   mocks.playback.registerKeyboard.mockImplementation(() => vi.fn())
@@ -88,6 +93,38 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('Keyboard 播放端口与输入隔离', () => {
+  it('重叠同音在重击时向灯带发送释放和重新按下，并分开绘制瀑布', () => {
+    render(<Keyboard />)
+    const port = mocks.playback.registerKeyboard.mock.calls[0][0]
+    const events = createPlaybackEvents(
+      [
+        {
+          index: 0,
+          name: '同音重击',
+          notes: [
+            { track: 0, pitch: 21, start: 0, end: 3 },
+            { track: 0, pitch: 21, start: 1, end: 4 }
+          ]
+        }
+      ],
+      [0]
+    )
+    const hardwareCalls: string[] = []
+    mocks.ipc.keyDown.mockImplementation((index: number) => hardwareCalls.push(`on:${index}`))
+    mocks.ipc.keyUp.mockImplementation((index: number) => hardwareCalls.push(`off:${index}`))
+    const visualCalls: string[] = []
+    mocks.canvas.rectBegin.mockImplementation((key: string) => visualCalls.push(`on:${key}`))
+    mocks.canvas.rectEnd.mockImplementation((key: string) => visualCalls.push(`off:${key}`))
+    act(() => {
+      for (const event of events) {
+        if (event.down) port.noteOn(event.pitch)
+        else port.noteOff(event.pitch)
+      }
+    })
+    expect(hardwareCalls).toEqual(['on:0', 'off:0', 'on:0', 'off:0'])
+    expect(visualCalls).toEqual(['on:A1', 'off:A1', 'on:A1', 'off:A1'])
+  })
+
   it('将实际 MIDI 音高映射到 0..87 硬件键位，播放不增加统计', () => {
     render(<Keyboard />)
     const port = mocks.playback.registerKeyboard.mock.calls[0][0]

@@ -343,12 +343,6 @@ export interface PlaybackEvent {
   down: boolean
 }
 
-interface PlaybackEdge {
-  time: number
-  pitch: number
-  delta: 1 | -1
-}
-
 export function createPlaybackEvents(
   tracks: MidiTrack[],
   selectedTrackIndices: number[]
@@ -359,44 +353,29 @@ export function createPlaybackEvents(
     if (!selected.has(track.index)) continue
     for (const note of track.notes) {
       if (note.end <= note.start) continue
-      uniqueNotes.set(`${note.pitch}:${note.start}:${note.end}`, note)
+      // 同时起音只保留一个声部，时长不同时取最长值，不修改原始轨道。
+      const key = `${note.pitch}:${note.start}`
+      const previous = uniqueNotes.get(key)
+      if (!previous || note.end > previous.end) uniqueNotes.set(key, note)
     }
   }
 
-  const edges: PlaybackEdge[] = []
-  for (const note of uniqueNotes.values()) {
-    edges.push(
-      { time: note.start, pitch: note.pitch, delta: 1 },
-      { time: note.end, pitch: note.pitch, delta: -1 }
+  const notes = [...uniqueNotes.values()].sort((a, b) => a.pitch - b.pitch || a.start - b.start)
+  const result: PlaybackEvent[] = []
+  for (let index = 0; index < notes.length; index++) {
+    const note = notes[index]
+    const next = notes[index + 1]
+    // 错时同音必须重击：截断旧音符，避免其原定 Note Off 切断新的声部。
+    const end = next?.pitch === note.pitch ? Math.min(note.end, next.start) : note.end
+    result.push(
+      { time: note.start, pitch: note.pitch, down: true },
+      { time: end, pitch: note.pitch, down: false }
     )
   }
-  edges.sort((a, b) => a.time - b.time || a.delta - b.delta)
-  const counts = new Map<number, number>()
-  const result: PlaybackEvent[] = []
-  let index = 0
-  while (index < edges.length) {
-    const time = edges[index].time
-    let end = index + 1
-    while (end < edges.length && edges[end].time === time) end++
-    for (let edgeIndex = index; edgeIndex < end; edgeIndex++) {
-      const edge = edges[edgeIndex]
-      if (edge.delta === -1) {
-        const before = counts.get(edge.pitch) ?? 0
-        if (before > 0) counts.set(edge.pitch, before - 1)
-        if (before === 1) result.push({ time, pitch: edge.pitch, down: false })
-      }
-    }
-    for (let edgeIndex = index; edgeIndex < end; edgeIndex++) {
-      const edge = edges[edgeIndex]
-      if (edge.delta === 1) {
-        const before = counts.get(edge.pitch) ?? 0
-        counts.set(edge.pitch, before + 1)
-        if (before === 0) result.push({ time, pitch: edge.pitch, down: true })
-      }
-    }
-    index = end
-  }
-  return result
+  // 音频、瀑布和硬件共享此顺序，确保重击时先释放再按下。
+  return result.sort(
+    (a, b) => a.time - b.time || Number(a.down) - Number(b.down) || a.pitch - b.pitch
+  )
 }
 
 export function createPreviewEvents(track: MidiTrack): PlaybackEvent[] {

@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
 import { describe, expect, it, vi } from 'vitest'
 import { PlaybackSession } from './session'
-import type { MidiTrack, PlaybackEvent } from './midi'
+import { createPlaybackEvents, type MidiTrack, type PlaybackEvent } from './midi'
 
 function createHarness() {
   let finish: (() => void) | undefined
@@ -65,6 +65,35 @@ const track: MidiTrack = {
 }
 
 describe('PlaybackSession', () => {
+  it('重叠同音的音频和键盘端口同步收到先释放再重击，旧释放不会透传', async () => {
+    const { session, audio, keyboard, sendEvent } = createHarness()
+    const retriggerEvents = createPlaybackEvents(
+      [
+        {
+          ...track,
+          notes: [
+            { track: 2, pitch: 60, start: 0, end: 3 },
+            { track: 2, pitch: 60, start: 1, end: 4 }
+          ]
+        }
+      ],
+      [2]
+    )
+    const audioCalls: string[] = []
+    const keyboardCalls: string[] = []
+    audio.noteOn.mockImplementation((pitch: number) => audioCalls.push(`on:${pitch}`))
+    audio.noteOff.mockImplementation((pitch: number) => audioCalls.push(`off:${pitch}`))
+    keyboard.noteOn.mockImplementation((pitch: number) => keyboardCalls.push(`on:${pitch}`))
+    keyboard.noteOff.mockImplementation((pitch: number) => keyboardCalls.push(`off:${pitch}`))
+    await session.start(retriggerEvents)
+    for (const event of retriggerEvents) sendEvent(event)
+    expect(audioCalls).toEqual(['on:60', 'off:60', 'on:60', 'off:60'])
+    expect(keyboardCalls).toEqual(audioCalls)
+    expect(retriggerEvents.filter((event) => !event.down).map((event) => event.time)).toEqual([
+      1, 4
+    ])
+  })
+
   it('locks input before the three-second countdown and routes notes to audio, keys and hardware', async () => {
     const { session, audio, transport, keyboard, sendEvent } = createHarness()
     await session.start(events)

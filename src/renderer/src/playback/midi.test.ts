@@ -355,7 +355,7 @@ describe('MIDI 播放事件', () => {
     notes: [{ pitch: 60, start: 2, end: 4, track: 1 }]
   }
 
-  it('完全重复音符去重，同音部分重叠持有至最后释放', () => {
+  it('同时起音去重，先后重叠的同音先释放再重击，旧释放不影响新音符', () => {
     const overlapping = {
       index: 2,
       name: 'C',
@@ -366,7 +366,11 @@ describe('MIDI 播放事件', () => {
     }
     expect(createPlaybackEvents([first, duplicate, overlapping], [0, 1, 2])).toEqual([
       { time: 2, pitch: 60, down: true },
-      { time: 5, pitch: 60, down: false }
+      { time: 3, pitch: 60, down: false },
+      { time: 3, pitch: 60, down: true },
+      { time: 3.25, pitch: 60, down: false },
+      { time: 3.25, pitch: 60, down: true },
+      { time: 3.5, pitch: 60, down: false }
     ])
   })
 
@@ -387,7 +391,7 @@ describe('MIDI 播放事件', () => {
     ])
   })
 
-  it('跨轨连续音符在交界处重击，其他重叠声部维持引用计数', () => {
+  it('跨轨同音连续或重叠时均保留每次起音', () => {
     const second = { ...duplicate, notes: [{ pitch: 60, start: 4, end: 5, track: 1 }] }
     expect(createPlaybackEvents([first, second], [0, 1])).toEqual([
       { time: 2, pitch: 60, down: true },
@@ -398,7 +402,57 @@ describe('MIDI 播放事件', () => {
     const bridge = { index: 2, name: 'Bridge', notes: [{ pitch: 60, start: 3, end: 6, track: 2 }] }
     expect(createPlaybackEvents([first, second, bridge], [0, 1, 2])).toEqual([
       { time: 2, pitch: 60, down: true },
-      { time: 6, pitch: 60, down: false }
+      { time: 3, pitch: 60, down: false },
+      { time: 3, pitch: 60, down: true },
+      { time: 4, pitch: 60, down: false },
+      { time: 4, pitch: 60, down: true },
+      { time: 5, pitch: 60, down: false }
+    ])
+  })
+
+  it('同时按下但时长不同的同音只触发一次，并在最长时长结束时释放', () => {
+    const longer = { ...duplicate, notes: [{ pitch: 60, start: 2, end: 6, track: 1 }] }
+    for (const tracks of [
+      [first, longer],
+      [longer, first]
+    ]) {
+      expect(createPlaybackEvents(tracks, [0, 1])).toEqual([
+        { time: 2, pitch: 60, down: true },
+        { time: 6, pitch: 60, down: false }
+      ])
+    }
+  })
+
+  it('旧音符先结束不会切断新音符；新音符更短时也不会恢复旧音符', () => {
+    for (const oldEnd of [3, 6]) {
+      const track = {
+        ...first,
+        notes: [
+          { pitch: 60, start: 2.5, end: 4, track: 0 },
+          { pitch: 60, start: 2, end: oldEnd, track: 0 }
+        ]
+      }
+      expect(createPlaybackEvents([track], [0])).toEqual([
+        { time: 2, pitch: 60, down: true },
+        { time: 2.5, pitch: 60, down: false },
+        { time: 2.5, pitch: 60, down: true },
+        { time: 4, pitch: 60, down: false }
+      ])
+      expect(track.notes[1].end).toBe(oldEnd)
+    }
+  })
+
+  it('单轨预览同样重触发重叠同音并跳过前导休止', () => {
+    expect(
+      createPreviewEvents({
+        ...first,
+        notes: [...first.notes, { pitch: 60, start: 3, end: 5, track: 0 }]
+      })
+    ).toEqual([
+      { time: 0, pitch: 60, down: true },
+      { time: 1, pitch: 60, down: false },
+      { time: 1, pitch: 60, down: true },
+      { time: 3, pitch: 60, down: false }
     ])
   })
 
@@ -427,7 +481,7 @@ describe('MIDI 播放事件', () => {
     ])
   })
 
-  it('不同 pitch 独立计数，相同时刻先输出释放', () => {
+  it('不同 pitch 独立播放，相同时刻先输出释放', () => {
     const track = {
       ...first,
       notes: [...first.notes, { pitch: 62, start: 4, end: 5, track: 0 }]
