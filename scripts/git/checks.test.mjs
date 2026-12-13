@@ -42,6 +42,21 @@ describe('getChecksForFiles', () => {
       tests: true
     })
   })
+
+  it('skips deleted files while retaining type checks for deleted TypeScript', () => {
+    assert.deepEqual(
+      getChecksForFiles(
+        ['src/removed.ts', 'src/changed.js', 'package.json'],
+        ['src/removed.ts', 'package.json']
+      ),
+      {
+        prettier: ['src/changed.js'],
+        eslint: ['src/changed.js'],
+        typecheck: true,
+        tests: true
+      }
+    )
+  })
 })
 
 describe('findPartiallyStagedFiles', () => {

@@ -32,7 +32,10 @@ if (partiallyStaged.length > 0) {
   process.exit(1)
 }
 
-const checks = getChecksForFiles(stagedFiles)
+const deletedFiles = git(['diff', '--cached', '--diff-filter=D', '--name-only', '-z'])
+  .split('\0')
+  .filter(Boolean)
+const checks = getChecksForFiles(stagedFiles, deletedFiles)
 const formatFailures = []
 for (const file of checks.prettier) {
   let options

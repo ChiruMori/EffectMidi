@@ -32,12 +32,18 @@ export function findPartiallyStagedFiles(stagedFiles, unstagedFiles) {
   return stagedFiles.filter((file) => unstaged.has(file))
 }
 
-export function getChecksForFiles(files) {
-  const sourceFiles = files.filter((file) => /\.(?:[cm]?[jt]sx?)$/iu.test(file))
-  const hasTypeScript = sourceFiles.some((file) => /\.tsx?$/iu.test(file))
+export function getChecksForFiles(files, deletedFiles = []) {
+  const deleted = new Set(deletedFiles)
+  const existingFiles = files.filter((file) => !deleted.has(file))
+  const sourceFiles = existingFiles.filter((file) => /\.(?:[cm]?[jt]sx?)$/iu.test(file))
+  const hasTypeScript =
+    files.some((file) => deleted.has(file) && /\.tsx?$/iu.test(file)) ||
+    sourceFiles.some((file) => /\.tsx?$/iu.test(file))
 
   return {
-    prettier: files.filter((file) => /\.(?:[cm]?[jt]sx?|json|ya?ml|css|styl|html)$/iu.test(file)),
+    prettier: existingFiles.filter((file) =>
+      /\.(?:[cm]?[jt]sx?|json|ya?ml|css|styl|html)$/iu.test(file)
+    ),
     eslint: sourceFiles,
     typecheck: hasTypeScript,
     tests: true
