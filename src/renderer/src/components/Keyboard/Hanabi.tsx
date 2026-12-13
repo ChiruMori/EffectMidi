@@ -6,7 +6,10 @@ export interface ParticlesProps {
 }
 
 export interface HanabiRef {
-  emitParticles: (x: number, width: number) => void
+  emitParticles: (x: number, width: number, deltaMs?: number) => void
+  clear: () => void
+  setPaused: (paused: boolean) => void
+  isDrained: () => boolean
 }
 
 interface Particle {
@@ -30,10 +33,6 @@ const gravityY = 0.01
 const gravityXBase = 0.05
 // 风向的变化阈值
 const xGravityChangeThreshold = 100
-// 风向的变化计数器
-let xGravityChangeCounter = 0
-// 当前风速向量
-let gravityX = gravityXBase
 // 粒子生命值衰减速度
 const lifeDecay = 0.01
 // 粒子生命值基础
@@ -49,6 +48,10 @@ const Hanabi = React.forwardRef((props: ParticlesProps, ref: React.Ref<HanabiRef
   const { theme } = props
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const particles = useRef<Particle[]>([])
+  const paused = useRef(false)
+  const lastFrame = useRef<number | null>(null)
+  const emissionRemainder = useRef(0)
+  const wind = useRef({ counter: 0, gravity: gravityXBase })
 
   function createParticle(x: number): Particle {
     return {
@@ -61,19 +64,20 @@ const Hanabi = React.forwardRef((props: ParticlesProps, ref: React.Ref<HanabiRef
     }
   }
 
-  function step(): void {
-    xGravityChangeCounter++
-    if (xGravityChangeCounter > xGravityChangeThreshold) {
-      gravityX = (Math.random() - 0.5) * gravityXBase
-      xGravityChangeCounter = 0
+  function step(deltaMs: number): void {
+    const frames = (deltaMs * 60) / 1000
+    wind.current.counter += frames
+    if (wind.current.counter > xGravityChangeThreshold) {
+      wind.current.gravity = (Math.random() - 0.5) * gravityXBase
+      wind.current.counter = 0
     }
     particles.current = particles.current.filter((particle) => {
       // 更新粒子位置
-      particle.x += particle.vx
-      particle.y += particle.vy
-      particle.vy += gravityY
-      particle.vx += gravityX
-      particle.life -= lifeDecay
+      particle.x += particle.vx * frames
+      particle.y += particle.vy * frames
+      particle.vy += gravityY * frames
+      particle.vx += wind.current.gravity * frames
+      particle.life -= lifeDecay * frames
       return particle.life > 0
     })
   }
@@ -109,12 +113,16 @@ const Hanabi = React.forwardRef((props: ParticlesProps, ref: React.Ref<HanabiRef
     const canvas = canvasRef.current
     const ctx = canvas?.getContext('2d')
     let unmounted = false
+    let frameId = 0
+    lastFrame.current = null
 
-    const animate = (): void => {
+    const animate = (now: number): void => {
       if (unmounted) return
-      step()
+      const deltaMs = lastFrame.current === null ? 0 : now - lastFrame.current
+      lastFrame.current = now
+      if (!paused.current) step(deltaMs)
       draw(ctx!)
-      requestAnimationFrame(animate)
+      frameId = requestAnimationFrame(animate)
     }
 
     const resize = (): void => {
@@ -130,11 +138,12 @@ const Hanabi = React.forwardRef((props: ParticlesProps, ref: React.Ref<HanabiRef
       canvas!.width = window.innerWidth
       canvas!.height = window.innerHeight
       window.addEventListener('resize', resize)
-      animate()
+      frameId = requestAnimationFrame(animate)
     }
 
     return (): void => {
       unmounted = true
+      cancelAnimationFrame(frameId)
       window.removeEventListener('resize', resize)
     }
   }, [theme])
@@ -142,14 +151,31 @@ const Hanabi = React.forwardRef((props: ParticlesProps, ref: React.Ref<HanabiRef
   useImperativeHandle(
     ref,
     () => ({
-      emitParticles: (x: number, width: number): void => {
+      emitParticles: (x: number, width: number, deltaMs = 1000 / 60): void => {
+        if (paused.current) return
         // 在底部随机位置生成粒子
-        const particleCount = Math.floor(width * particleCountFactor)
+        const count =
+          (width * particleCountFactor * deltaMs * 60) / 1000 + emissionRemainder.current
+        const particleCount = Math.floor(count)
+        emissionRemainder.current = count - particleCount
         for (let i = 0; i < particleCount; i++) {
           const particleX = x + Math.random() * width
           particles.current.push(createParticle(particleX))
         }
-      }
+      },
+      clear: (): void => {
+        particles.current = []
+        paused.current = false
+        lastFrame.current = null
+        emissionRemainder.current = 0
+        const canvas = canvasRef.current
+        canvas?.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height)
+      },
+      setPaused: (value: boolean): void => {
+        paused.current = value
+        lastFrame.current = null
+      },
+      isDrained: (): boolean => particles.current.length === 0
     }),
     []
   )

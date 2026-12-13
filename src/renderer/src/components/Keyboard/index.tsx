@@ -2,13 +2,14 @@ import { Score } from '@renderer/common/score'
 import { useAppDispatch, useAppSelector } from '@renderer/common/store'
 import C from '@renderer/common/colors'
 import { particleSelector, statisticsSlice, themeSelector } from '@renderer/config'
-import { useEffect, useState, useCallback, useRef } from 'react'
+import { useEffect, useLayoutEffect, useState, useCallback, useRef, useMemo } from 'react'
 import ipcClient from '@renderer/common/ipcClient'
 import { createStatisticsBatcher } from '@renderer/common/statisticsBatcher.mjs'
 import midi from './midi'
 import Waterfall, { WaterfallRef } from './Waterfall'
 import './index.styl'
 import GlowEffect from '../effects/Glow'
+import { usePlayback } from '@renderer/playback/PlaybackContext'
 
 const whiteKeyCnt = 52
 const startScore = 'A1'
@@ -16,6 +17,10 @@ const startScore = 'A1'
 export default function Keyboard(): JSX.Element {
   const keyboards = [] as Score[][]
   const [activeKeys, setActiveKeys] = useState<Set<string>>(new Set())
+  const activeKeysRef = useRef(new Set<string>())
+  const playback = usePlayback()
+  const playbackRef = useRef(playback)
+  playbackRef.current = playback
   const colorType = useAppSelector(themeSelector)
   const waterfallRef = useRef<WaterfallRef>(null)
   const particle = useAppSelector(particleSelector)
@@ -40,41 +45,68 @@ export default function Keyboard(): JSX.Element {
     })
   )
 
-  const handleKeyDown = useCallback((index: number): void => {
+  const pressKey = useCallback((index: number): void => {
     const targetScore = Score.fromMidi(index)
     const key = targetScore.toString()
-    setActiveKeys((prev) => {
-      if (prev.has(key)) return prev
-      const next = new Set(prev)
-      next.add(key)
-      ipcClient.keyDown(index)
-      return next
-    })
+    if (activeKeysRef.current.has(key)) return
+    activeKeysRef.current.add(key)
+    setActiveKeys(new Set(activeKeysRef.current))
+    ipcClient.keyDown(index)
     const [beginPerct, endPerct] = targetScore.getPerct(1 / whiteKeyCnt, (1 / whiteKeyCnt) * 0.6)
     waterfallRef.current?.rectBegin(key, beginPerct, endPerct)
-    statisticsBatcher.current.addScore()
   }, [])
 
-  const handleKeyUp = useCallback((index: number): void => {
+  const releaseKey = useCallback((index: number): void => {
     const targetScore = Score.fromMidi(index)
     const key = targetScore.toString()
-    setActiveKeys((prev) => {
-      if (!prev.has(key)) return prev
-      const next = new Set(prev)
-      next.delete(key)
+    if (activeKeysRef.current.has(key)) {
+      activeKeysRef.current.delete(key)
+      setActiveKeys(new Set(activeKeysRef.current))
       ipcClient.keyUp(index)
-      return next
-    })
+    }
     waterfallRef.current?.rectEnd(key)
   }, [])
 
+  const clear = useCallback((): void => {
+    // 清理全部硬件键位，覆盖准备播放前仍被物理输入按住的键。
+    for (let index = 0; index < 88; index++) ipcClient.keyUp(index)
+    activeKeysRef.current.clear()
+    setActiveKeys(new Set())
+    waterfallRef.current?.clear()
+  }, [])
+
+  const port = useMemo(
+    () => ({
+      noteOn: (pitch: number): void => pressKey(pitch - 21),
+      noteOff: (pitch: number): void => releaseKey(pitch - 21),
+      clear,
+      setPaused: (paused: boolean): void => waterfallRef.current?.setPaused(paused),
+      isDrained: (): boolean => waterfallRef.current?.isDrained() ?? true
+    }),
+    [pressKey, releaseKey, clear]
+  )
+
+  useLayoutEffect(() => playback.registerKeyboard(port), [playback.registerKeyboard, port])
+
+  const isLocked = useCallback((): boolean => playbackRef.current.isLocked(), [])
+
   useEffect(() => {
+    const handleKeyDown = (index: number): void => {
+      if (isLocked()) return
+      pressKey(index)
+      statisticsBatcher.current.addScore()
+    }
+    const handleKeyUp = (index: number): void => {
+      if (isLocked()) return
+      releaseKey(index)
+    }
     window.api.onKeyDown(handleKeyDown)
     window.api.onKeyUp(handleKeyUp)
     midi.setMidiEventHandlers({
       keyDown: handleKeyDown,
       keyUp: handleKeyUp,
       paddleToggle: (down) => {
+        if (isLocked()) return
         if (down) {
           statisticsBatcher.current.addPaddle()
         }
@@ -87,16 +119,14 @@ export default function Keyboard(): JSX.Element {
       midi.disconnectDevice()
       statisticsBatcher.current.dispose()
     }
-  }, [handleKeyDown, handleKeyUp])
+  }, [pressKey, releaseKey, isLocked])
 
   return (
     <>
-      {particle.enableWaterfall && (
-        <>
-          <Waterfall ref={waterfallRef} theme={colorType} />
-          <GlowEffect theme={colorType} height={30} />
-        </>
-      )}
+      <div className={particle.enableWaterfall ? '' : 'hidden'}>
+        <Waterfall ref={waterfallRef} theme={colorType} isLocked={isLocked} />
+        {particle.enableWaterfall && <GlowEffect theme={colorType} height={30} />}
+      </div>
       <div className="absolute w-full h-1/6 bg-white bottom-0 z-40">
         <div className="flex flex-nowrap size-full kb-container">
           {keyboards.map((scoreTuple, idx) => (

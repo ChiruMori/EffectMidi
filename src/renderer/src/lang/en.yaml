@@ -4,9 +4,30 @@ components:
     no-selected: No selected
 menu:
   appearance: Display
+  playback: Playback
+  fold: Collapse menu
+  expand: Expand menu
+  navigation: Configuration menu
   led: Lights
   devices: Device
   about: About
+playback:
+  file: MIDI file
+  instrument: Instrument
+  tracks: Tracks
+  notes: notes
+  preview: Preview
+  stop-preview: Stop preview
+  start: Start
+  stop: Stop
+  reading: Reading MIDI file…
+  file-error: Unable to read the MIDI file. Choose another file and try again.
+  audio-error: Unable to play audio. Try again.
+  space-hint: Press Space to pause or resume. Expand the menu to stop playback.
+  status-loading: Preparing instrument…
+  status-playing: Playing
+  status-paused: Paused
+  status-draining: Waiting for note animations to finish…
 appearance:
   language-label: Language
   language-desc: Change the language of the application
