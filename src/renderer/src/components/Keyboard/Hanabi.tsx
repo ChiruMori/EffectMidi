@@ -1,8 +1,10 @@
 import React, { useEffect, useImperativeHandle, useRef } from 'react'
 import C, { ThemeTypeEnum } from '@renderer/common/colors'
+import { frameScheduler } from '@renderer/common/frameScheduler'
 
 export interface ParticlesProps {
   theme: ThemeTypeEnum
+  enabled?: boolean
 }
 
 export interface HanabiRef {
@@ -45,11 +47,10 @@ const particleLength = 4
 const gradientPosition = 0.85
 
 const Hanabi = React.forwardRef((props: ParticlesProps, ref: React.Ref<HanabiRef>): JSX.Element => {
-  const { theme } = props
+  const { theme, enabled = true } = props
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const particles = useRef<Particle[]>([])
   const paused = useRef(false)
-  const lastFrame = useRef<number | null>(null)
   const emissionRemainder = useRef(0)
   const wind = useRef({ counter: 0, gravity: gravityXBase })
 
@@ -113,17 +114,6 @@ const Hanabi = React.forwardRef((props: ParticlesProps, ref: React.Ref<HanabiRef
     const canvas = canvasRef.current
     const ctx = canvas?.getContext('2d')
     let unmounted = false
-    let frameId = 0
-    lastFrame.current = null
-
-    const animate = (now: number): void => {
-      if (unmounted) return
-      const deltaMs = lastFrame.current === null ? 0 : now - lastFrame.current
-      lastFrame.current = now
-      if (!paused.current) step(deltaMs)
-      draw(ctx!)
-      frameId = requestAnimationFrame(animate)
-    }
 
     const resize = (): void => {
       const canvas = canvasRef.current
@@ -134,19 +124,25 @@ const Hanabi = React.forwardRef((props: ParticlesProps, ref: React.Ref<HanabiRef
       }
     }
 
-    if (ctx) {
+    if (ctx && enabled) {
       canvas!.width = window.innerWidth
       canvas!.height = window.innerHeight
       window.addEventListener('resize', resize)
-      frameId = requestAnimationFrame(animate)
     }
+    const unsubscribe = enabled
+      ? frameScheduler.subscribe((deltaMs) => {
+          if (unmounted || !ctx) return
+          if (!paused.current) step(deltaMs)
+          draw(ctx)
+        })
+      : (): void => undefined
 
     return (): void => {
       unmounted = true
-      cancelAnimationFrame(frameId)
+      unsubscribe()
       window.removeEventListener('resize', resize)
     }
-  }, [theme])
+  }, [theme, enabled])
 
   useImperativeHandle(
     ref,
@@ -166,14 +162,12 @@ const Hanabi = React.forwardRef((props: ParticlesProps, ref: React.Ref<HanabiRef
       clear: (): void => {
         particles.current = []
         paused.current = false
-        lastFrame.current = null
         emissionRemainder.current = 0
         const canvas = canvasRef.current
         canvas?.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height)
       },
       setPaused: (value: boolean): void => {
         paused.current = value
-        lastFrame.current = null
       },
       isDrained: (): boolean => particles.current.length === 0
     }),

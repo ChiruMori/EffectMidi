@@ -14,6 +14,7 @@
 - [代码结构与模块职责](architecture/代码结构.md)：模块边界与职责入口。
 - [核心运行流程](architecture/核心运行流程.md)：MIDI、IPC、SQLite、USB HID 与固件之间的数据流及协议边界。
 - [MIDI 文件播放](architecture/MIDI文件播放.md)：本地文件解析、音源、播放控制和硬件/视觉同步。
+- [动画与性能](architecture/动画与性能.md)：共享动画时钟、Canvas/WebGL 方案边界及可复现性能评估方法。
 
 ## 其他入口
 

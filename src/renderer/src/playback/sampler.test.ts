@@ -15,6 +15,12 @@ interface MockSource {
   stop: ReturnType<typeof vi.fn>
 }
 
+interface MockGain {
+  gain: { value: number }
+  connect: ReturnType<typeof vi.fn>
+  disconnect: ReturnType<typeof vi.fn>
+}
+
 function deferred<T>(): {
   promise: Promise<T>
   resolve: (value: T) => void
@@ -38,9 +44,11 @@ function createAudioMock(): {
   }
   fetchSample: ReturnType<typeof vi.fn<SampleFetch>>
   sources: MockSource[]
+  gains: MockGain[]
   buffers: AudioBuffer[]
 } {
   const sources: MockSource[] = []
+  const gains: MockGain[] = []
   const buffers = Array.from({ length: 8 }, () => ({ duration: 10 })) as AudioBuffer[]
   const context = {
     currentTime: 0,
@@ -61,6 +69,11 @@ function createAudioMock(): {
       sources.push(source)
       return source as unknown as AudioBufferSourceNode
     }),
+    createGain: vi.fn(() => {
+      const gain: MockGain = { gain: { value: 1 }, connect: vi.fn(), disconnect: vi.fn() }
+      gains.push(gain)
+      return gain as unknown as GainNode
+    }),
     decodeAudioData: vi.fn(async () => buffers[0]),
     resume: vi.fn(async () => {}),
     close: vi.fn(async () => {})
@@ -74,7 +87,7 @@ function createAudioMock(): {
   context.decodeAudioData.mockImplementation(async (...args: ArrayBuffer[]) => {
     return buffers[new Uint8Array(args[0])[0]]
   })
-  return { context, fetchSample, sources, buffers }
+  return { context, fetchSample, sources, gains, buffers }
 }
 
 function createSampler(): ReturnType<typeof createAudioMock> & { sampler: Sampler } {
@@ -196,17 +209,19 @@ describe('音域、半音变调与停止', () => {
     expect(sources).toHaveLength(0)
   })
 
-  it('重复 noteOn 重新触发同音高，noteOff 停止并断开对应声部', async () => {
-    const { sampler, sources, context } = await createReadySampler()
+  it('重复 noteOn 重新触发同音高，noteOff 只停止循环并保留采样尾音', async () => {
+    const { sampler, sources, gains, context } = await createReadySampler()
     sampler.noteOn(46)
     sampler.noteOn(46)
     sampler.noteOn(82)
     expect(sources[0].stop).toHaveBeenCalledOnce()
     expect(sources[0].disconnect).toHaveBeenCalledOnce()
-    expect(sources[1].connect).toHaveBeenCalledWith(context.destination)
+    expect(sources[1].connect).toHaveBeenCalledWith(gains[1])
+    expect(gains[1].connect).toHaveBeenCalledWith(context.destination)
     sampler.noteOff(46)
     sampler.noteOff(46)
-    expect(sources[1].stop).toHaveBeenCalledOnce()
+    expect(sources[1].loop).toBe(false)
+    expect(sources[1].stop).not.toHaveBeenCalled()
     expect(sources[2].stop).not.toHaveBeenCalled()
     sampler.allNotesOff()
     sampler.allNotesOff()
@@ -221,14 +236,17 @@ describe('音域、半音变调与停止', () => {
     expect(sources[0].stop).not.toHaveBeenCalled()
   })
 
-  it('自然结束清理连接，旧 ended 回调不会删除重触发后的声部', async () => {
+  it('重击停止旧声部，自然结束清理连接且旧 ended 不会删除新声部', async () => {
     const { sampler, sources } = await createReadySampler()
     sampler.noteOn(46)
     const ended = sources[0].onended!
+    sampler.noteOff(46)
     sampler.noteOn(46)
+    expect(sources[0].stop).toHaveBeenCalledOnce()
     ended()
     sampler.noteOff(46)
-    expect(sources[1].stop).toHaveBeenCalledOnce()
+    expect(sources[1].loop).toBe(false)
+    expect(sources[1].stop).not.toHaveBeenCalled()
     sampler.noteOn(82)
     sources[2].onended!()
     sampler.noteOff(82)
@@ -269,6 +287,25 @@ describe('激活、暂停与恢复', () => {
     expect(sources[2].start).toHaveBeenCalledWith(0, 2.5)
   })
 
+  it('MIDI 力度映射到每个声部的 gain，缺失值按满力度处理', async () => {
+    const { sampler, gains } = await createReadySampler()
+    sampler.noteOn(46, 64)
+    sampler.noteOn(48, 127)
+    sampler.noteOn(50, 0)
+    sampler.noteOn(52)
+    expect(gains.map(({ gain }) => gain.value)).toEqual([(64 / 127) ** 2, 1, 0, 1])
+  })
+
+  it('allNotesOff 是立即静音，用于停止播放而非自然释音', async () => {
+    const { sampler, sources } = await createReadySampler()
+    sampler.noteOn(46)
+    sampler.noteOff(46)
+    sampler.noteOn(48)
+    sampler.allNotesOff()
+    expect(sources[0].stop).toHaveBeenCalledOnce()
+    expect(sources[1].stop).toHaveBeenCalledOnce()
+  })
+
   it.each([
     [4.5, 4.5],
     [5, 5],
@@ -289,12 +326,13 @@ describe('激活、暂停与恢复', () => {
     sampler.noteOff(46)
     sampler.noteOn(82)
     await sampler.resume()
-    expect(sources).toHaveLength(2)
+    expect(sources).toHaveLength(3)
     expect(sources[1].start).toHaveBeenCalledWith(0, 0)
+    expect(sources[2].start).toHaveBeenCalledWith(0, 0)
     sampler.pause()
     sampler.allNotesOff()
     await sampler.resume()
-    expect(sources).toHaveLength(2)
+    expect(sources).toHaveLength(3)
   })
 
   it('pause 取消未完成的 resume，之后可以正常恢复', async () => {

@@ -22,7 +22,7 @@ export interface PlaybackSnapshot {
 
 type AudioPort = Pick<
   Sampler,
-  'load' | 'noteOn' | 'noteOff' | 'allNotesOff' | 'pause' | 'resume' | 'dispose'
+  'load' | 'noteOn' | 'noteOff' | 'allNotesOff' | 'isDrained' | 'pause' | 'resume' | 'dispose'
 >
 type TransportPort = Pick<PlaybackTransport, 'start' | 'stop' | 'pause' | 'resume' | 'dispose'>
 
@@ -55,7 +55,9 @@ export class PlaybackSession {
     )({
       onEvent: (event) => this.dispatchEvent(event),
       onStateChange: (stage, countdown) => this.update({ stage, countdown }),
-      isDrained: () => !this.snapshot.locked || (this.keyboard?.isDrained() ?? true),
+      isDrained: () =>
+        (this.audio?.isDrained() ?? true) &&
+        (!this.snapshot.locked || (this.keyboard?.isDrained() ?? true)),
       onFinish: () => this.stop()
     })
   }
@@ -163,8 +165,10 @@ export class PlaybackSession {
 
   private dispatchEvent(event: PlaybackEvent): void {
     try {
-      if (event.down) this.audio?.noteOn(event.pitch)
-      else this.audio?.noteOff(event.pitch)
+      if (event.down) {
+        if (event.velocity === undefined) this.audio?.noteOn(event.pitch)
+        else this.audio?.noteOn(event.pitch, event.velocity)
+      } else this.audio?.noteOff(event.pitch)
       if (!this.snapshot.locked) return
       if (event.down) this.keyboard?.noteOn(event.pitch)
       else this.keyboard?.noteOff(event.pitch)

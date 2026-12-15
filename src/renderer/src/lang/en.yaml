@@ -28,6 +28,7 @@ playback:
   status-playing: Playing
   status-paused: Paused
   status-draining: Waiting for note animations to finish…
+  instrument-desc: Select the instrument to play the MIDI file
 appearance:
   language-label: Language
   language-desc: Change the language of the application

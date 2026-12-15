@@ -32,6 +32,9 @@ This program provides the following features:
 + **✨Interface Appearance Settings**: (Control side) Background image, color theme, background animation, click animation, note waterfall, language switching (currently supports Chinese and English)
 + **⚙️Device Connection**: Support for selecting active MIDI devices and serial port devices (serial port selection requires manual activation)
 + **🌈Effect Settings**: Support for setting LED strip background color, foreground color, endpoint light color, diffusion width, delay time
++ **🎹MIDI File Playback**: Built-in piano sound, support for loading multi-track MIDI files in the software for playback, and real-time synchronization of keyboard lights
+
+![MIDI File Playback](./docs/assets/playback.png)
 
 All components in the control interface except the bottom keyboard component can be collapsed (collapse button in the top-left corner). When collapsed, it provides a better view of the keyboard note waterfall.
 

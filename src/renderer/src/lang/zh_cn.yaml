@@ -28,6 +28,7 @@ playback:
   status-playing: 正在播放
   status-paused: 已暂停
   status-draining: 正在等待音符动画结束…
+  instrument-desc: 选择用于播放的音色
 appearance:
   language-label: 语言
   language-desc: 更换应用的语言

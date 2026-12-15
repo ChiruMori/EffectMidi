@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react'
 import C, { ThemeTypeEnum } from '@renderer/common/colors'
-import timer from '../timer'
+import { frameScheduler } from '@renderer/common/frameScheduler'
 
 const colorOffset = 50
 const particlesOneClick = 10
@@ -37,14 +37,15 @@ export default function ClickGranule({
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const particles: Particle[] = []
 
-  const updateParticles = (): void => {
+  const updateParticles = (deltaMs: number): void => {
+    const frames = (deltaMs * 60) / 1000
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i]
-      p.x += p.speedX
-      p.y += p.speedY
-      p.speedX += (Math.random() - 0.5) * speedShake
-      p.speedY += (Math.random() - 0.5) * speedShake
-      p.radius *= radiusDecay
+      p.x += p.speedX * frames
+      p.y += p.speedY * frames
+      p.speedX += (Math.random() - 0.5) * speedShake * frames
+      p.speedY += (Math.random() - 0.5) * speedShake * frames
+      p.radius *= radiusDecay ** frames
 
       if (p.radius < 0.1) {
         particles.splice(i, 1)
@@ -89,20 +90,17 @@ export default function ClickGranule({
     const ctx = canvas?.getContext('2d')
     let unmounted = false
 
-    const animate = (): void => {
-      if (unmounted) {
-        return
-      }
-      timer('ClickGranule')
-      updateParticles()
-      drawParticles(ctx!)
-      requestAnimationFrame(animate)
-    }
+    const unsubscribe = ctx
+      ? frameScheduler.subscribe((deltaMs) => {
+          if (unmounted) return
+          updateParticles(deltaMs)
+          drawParticles(ctx)
+        })
+      : (): void => undefined
 
     if (ctx) {
       canvas!.width = window.innerWidth
       canvas!.height = window.innerHeight
-      animate()
       window.addEventListener('mousedown', handleClick)
       window.addEventListener('resize', handleResize)
     }
@@ -113,6 +111,7 @@ export default function ClickGranule({
       window.removeEventListener('mousedown', handleClick)
       window.removeEventListener('resize', handleResize)
       unmounted = true
+      unsubscribe()
     }
   }, [theme])
 

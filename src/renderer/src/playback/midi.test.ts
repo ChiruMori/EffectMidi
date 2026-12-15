@@ -63,7 +63,7 @@ describe('MIDI 解析', () => {
     const arrangement = parseMidiFile(
       makeMidi([[noteOn(960), noteOff(960), endOfTrack()]], { format, ticksPerBeat: 960 })
     )
-    expect(arrangement).toEqual({
+    expect(arrangement).toMatchObject({
       tracks: [{ index: 0, name: '轨道 1', notes: [{ pitch: 60, start: 0.5, end: 1, track: 0 }] }],
       duration: 1
     })
@@ -82,8 +82,19 @@ describe('MIDI 解析', () => {
       ])
     )
     expect(arrangement.tracks[0].name).toBe('Piano')
-    expect(arrangement.tracks[0].notes).toEqual([{ pitch: 60, start: 0.5, end: 1.5, track: 0 }])
+    expect(arrangement.tracks[0].notes).toMatchObject([
+      { pitch: 60, velocity: 80, start: 0.5, end: 1.5, track: 0 }
+    ])
     expect(arrangement.duration).toBe(1.75)
+  })
+
+  it('解析并传播 Note On 力度到播放事件', () => {
+    const arrangement = parseMidiFile(makeMidi([[noteOn(0, 60, 0, 43), noteOff(480)]]))
+    expect(arrangement.tracks[0].notes[0].velocity).toBe(43)
+    expect(createPlaybackEvents(arrangement.tracks, [0])).toEqual([
+      { time: 0, pitch: 60, velocity: 43, down: true },
+      { time: 0.5, pitch: 60, down: false }
+    ])
   })
 
   it('同 tick 的速度按文件顺序以最后一项为准，覆盖起点与分段边界', () => {
@@ -93,7 +104,7 @@ describe('MIDI 解析', () => {
         [tempo(0, 1_000_000), tempo(480, 500_000), tempo(0, 250_000)]
       ])
     )
-    expect(arrangement.tracks[0].notes).toEqual([
+    expect(arrangement.tracks[0].notes).toMatchObject([
       { pitch: 60, start: 0, end: 1, track: 0 },
       { pitch: 60, start: 1, end: 1.25, track: 0 }
     ])
@@ -107,7 +118,7 @@ describe('MIDI 解析', () => {
         [{ deltaTime: 0, type: 'trackName', text: 'Empty' }, endOfTrack(1920)]
       ])
     )
-    expect(arrangement.tracks).toEqual([
+    expect(arrangement.tracks).toMatchObject([
       { index: 0, name: '轨道 1', notes: [] },
       { index: 1, name: '轨道 2', notes: [{ pitch: 60, start: 0, end: 0.5, track: 1 }] },
       { index: 2, name: 'Empty', notes: [] }
@@ -122,14 +133,14 @@ describe('MIDI 解析', () => {
         [endOfTrack(1920)]
       ])
     )
-    expect(arrangement.tracks[0].notes).toEqual([{ pitch: 60, start: 0, end: 0.5, track: 0 }])
+    expect(arrangement.tracks[0].notes).toMatchObject([{ pitch: 60, start: 0, end: 0.5, track: 0 }])
   })
 
   it('显式轨道结尾之后的音符和速度不参与时间轴', () => {
     const arrangement = parseMidiFile(
       makeMidi([[noteOn(0), endOfTrack(480), tempo(0, 1_000_000), noteOff(480)]])
     )
-    expect(arrangement.tracks[0].notes).toEqual([{ pitch: 60, start: 0, end: 0.5, track: 0 }])
+    expect(arrangement.tracks[0].notes).toMatchObject([{ pitch: 60, start: 0, end: 0.5, track: 0 }])
     expect(arrangement.duration).toBe(0.5)
   })
 
@@ -137,7 +148,7 @@ describe('MIDI 解析', () => {
     const arrangement = parseMidiFile(
       makeMidi([[noteOff(0), noteOn(0), noteOn(480, 60, 0, 0), noteOff(0)]])
     )
-    expect(arrangement.tracks[0].notes).toEqual([{ pitch: 60, start: 0, end: 0.5, track: 0 }])
+    expect(arrangement.tracks[0].notes).toMatchObject([{ pitch: 60, start: 0, end: 0.5, track: 0 }])
   })
 
   it('按轨道和 channel 独立配对，重复 pitch 按先入先出释放', () => {
@@ -154,19 +165,21 @@ describe('MIDI 解析', () => {
         [noteOn(0), noteOff(240), endOfTrack(1920)]
       ])
     )
-    expect(arrangement.tracks[0].notes).toEqual([
+    expect(arrangement.tracks[0].notes).toMatchObject([
       { pitch: 60, start: 0, end: 0.5, track: 0 },
       { pitch: 60, start: 0.25, end: 0.75, track: 0 },
       { pitch: 60, start: 0.125, end: 1, track: 0 }
     ])
-    expect(arrangement.tracks[1].notes).toEqual([{ pitch: 60, start: 0, end: 0.25, track: 1 }])
+    expect(arrangement.tracks[1].notes).toMatchObject([
+      { pitch: 60, start: 0, end: 0.25, track: 1 }
+    ])
   })
 
   it('过滤零时长配对和轨道结尾的零时长未配对音符', () => {
     const arrangement = parseMidiFile(
       makeMidi([[noteOn(0), noteOff(0), noteOn(480), noteOff(480), noteOn(0), endOfTrack()]])
     )
-    expect(arrangement.tracks[0].notes).toEqual([{ pitch: 60, start: 0.5, end: 1, track: 0 }])
+    expect(arrangement.tracks[0].notes).toMatchObject([{ pitch: 60, start: 0.5, end: 1, track: 0 }])
   })
 
   it('保留 88 键边界，过滤范围外的音符', () => {
@@ -184,7 +197,7 @@ describe('MIDI 解析', () => {
         ]
       ])
     )
-    expect(arrangement.tracks[0].notes.map((note) => note.pitch)).toEqual([21, 108])
+    expect(arrangement.tracks[0].notes.map((note) => note.pitch)).toMatchObject([21, 108])
     expect(arrangement.duration).toBe(0.5)
   })
 
@@ -197,7 +210,7 @@ describe('MIDI 解析', () => {
         ticksPerFrame
       })
     )
-    expect(arrangement.tracks[0].notes).toEqual([{ pitch: 60, start: 1, end: 2, track: 0 }])
+    expect(arrangement.tracks[0].notes).toMatchObject([{ pitch: 60, start: 1, end: 2, track: 0 }])
     expect(arrangement.duration).toBe(2)
   })
 
@@ -211,7 +224,7 @@ describe('MIDI 解析', () => {
 
   it('接受 running status 和长 deltaTime', () => {
     const bytes = rawTrack([0, 0x90, 60, 80, 0x83, 0x60, 60, 0, 0, 0xff, 0x2f, 0])
-    expect(parseMidiFile(bytes).tracks[0].notes).toEqual([
+    expect(parseMidiFile(bytes).tracks[0].notes).toMatchObject([
       { pitch: 60, start: 0, end: 0.5, track: 0 }
     ])
   })
@@ -234,7 +247,7 @@ describe('MIDI 解析', () => {
     expect(arrangement.duration).toBeCloseTo(count / 960, 8)
     const preview = createPreviewEvents(arrangement.tracks[0])
     expect(preview).toHaveLength(count * 2)
-    expect(preview[0]).toEqual({ time: 0, pitch: 60, down: true })
+    expect(preview[0]).toMatchObject({ time: 0, pitch: 60, velocity: 80, down: true })
     expect(preview[preview.length - 1].down).toBe(false)
   })
 

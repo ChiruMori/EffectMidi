@@ -1,17 +1,18 @@
 // 向上的音符瀑布
 import React, { useEffect, useImperativeHandle, useRef, useState } from 'react'
 import C, { ThemeTypeEnum } from '@renderer/common/colors'
-import timer from '@renderer/components/effects/timer'
 import paddelUp from '@renderer/assets/pedalup.svg'
 import paddelDown from '@renderer/assets/pedaldown.svg'
 import Hanabi, { HanabiRef } from './Hanabi'
 import { useAppSelector } from '@renderer/common/store'
 import { particleSelector } from '@renderer/config'
 import { WaterfallModel } from './waterfallModel'
+import { frameScheduler } from '@renderer/common/frameScheduler'
 
 export interface WaterfallProps {
   theme: ThemeTypeEnum
   isLocked?: () => boolean
+  enabled?: boolean
 }
 
 export interface WaterfallRef {
@@ -28,12 +29,11 @@ const globalAlpha = 0.8
 
 const Waterfall = React.forwardRef(
   (props: WaterfallProps, ref: React.Ref<WaterfallRef>): JSX.Element => {
-    const { theme } = props
+    const { theme, enabled = true } = props
     const [active, setActive] = useState<boolean>(true)
     const canvasRef = useRef<HTMLCanvasElement | null>(null)
     const hanabiRef = useRef<HanabiRef>(null)
     const model = useRef(new WaterfallModel())
-    const lastFrame = useRef<number | null>(null)
     const isLockedRef = useRef(props.isLocked)
     isLockedRef.current = props.isLocked
     const baseSpeed = useAppSelector(particleSelector).waterfallSpeed / 10
@@ -121,33 +121,25 @@ const Waterfall = React.forwardRef(
       const ctx = canvas?.getContext('2d')
       let unmounted = false
 
-      let frameId = 0
-      lastFrame.current = null
-      const animate = (now: number): void => {
-        if (unmounted || !active) {
-          return
-        }
-        timer('Waterfall')
-        const deltaMs = lastFrame.current === null ? 0 : now - lastFrame.current
-        lastFrame.current = now
-        step(deltaMs)
-        draw(ctx!)
-        frameId = requestAnimationFrame(animate)
-      }
+      if (!enabled) return
 
       if (ctx) {
         canvas!.width = window.innerWidth
         canvas!.height = window.innerHeight
-        frameId = requestAnimationFrame(animate)
         window.addEventListener('resize', handleResize)
       }
+      const unsubscribe = frameScheduler.subscribe((deltaMs) => {
+        if (unmounted || !active || !ctx) return
+        step(deltaMs)
+        draw(ctx)
+      })
 
       return (): void => {
-        window.removeEventListener('resize', handleResize)
+        if (ctx) window.removeEventListener('resize', handleResize)
         unmounted = true
-        cancelAnimationFrame(frameId)
+        unsubscribe()
       }
-    }, [theme, baseSpeed, active])
+    }, [theme, baseSpeed, active, enabled])
 
     // 对外暴露的方法
     useImperativeHandle(
@@ -155,18 +147,18 @@ const Waterfall = React.forwardRef(
       () => ({
         rectBegin: (key: string, from: number, to: number): void => {
           // 页面不可见时，忽略新音符
-          if (!active && !isLockedRef.current?.()) {
+          if (!enabled || (!active && !isLockedRef.current?.())) {
             return
           }
           model.current.begin(key, from, to, canvasRef.current!.height)
         },
         rectEnd: (key: string): void => {
           // 页面不可见时，仍处理音符的释放，防止恢复可见后，音符不自动释放
-          model.current.end(key)
+          if (enabled) model.current.end(key)
         },
         setPadel: (down: boolean): void => {
           // 页面不可见时，忽略踏板事件
-          if (!active && !isLockedRef.current?.()) {
+          if (!enabled || (!active && !isLockedRef.current?.())) {
             return
           }
           if (canvasRef.current === null) return
@@ -174,25 +166,23 @@ const Waterfall = React.forwardRef(
         },
         clear: (): void => {
           model.current.clear()
-          lastFrame.current = null
           hanabiRef.current?.clear()
           const canvas = canvasRef.current
           canvas?.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height)
         },
         setPaused: (paused: boolean): void => {
           model.current.setPaused(paused)
-          lastFrame.current = null
           hanabiRef.current?.setPaused(paused)
         },
         isDrained: (): boolean =>
-          model.current.isDrained() && (hanabiRef.current?.isDrained() ?? true)
+          !enabled || (model.current.isDrained() && (hanabiRef.current?.isDrained() ?? true))
       }),
-      [active]
+      [active, enabled]
     )
 
     return (
       <div className="absolute w-full h-5/6 top-0 left-0 pointer-events-none z-0">
-        <Hanabi ref={hanabiRef} theme={theme} />
+        <Hanabi ref={hanabiRef} theme={theme} enabled={enabled} />
         <canvas className="size-full" ref={canvasRef} />
       </div>
     )

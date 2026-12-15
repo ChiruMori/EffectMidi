@@ -124,7 +124,12 @@ export default function Keyboard(): JSX.Element {
   return (
     <>
       <div className={particle.enableWaterfall ? '' : 'hidden'}>
-        <Waterfall ref={waterfallRef} theme={colorType} isLocked={isLocked} />
+        <Waterfall
+          ref={waterfallRef}
+          theme={colorType}
+          isLocked={isLocked}
+          enabled={particle.enableWaterfall}
+        />
         {particle.enableWaterfall && <GlowEffect theme={colorType} height={30} />}
       </div>
       <div className="absolute w-full h-1/6 bg-white bottom-0 z-40">

@@ -3,7 +3,7 @@
 import { ThemeTypeEnum } from '@renderer/common/colors'
 import { useEffect, useRef } from 'react'
 import C from '@renderer/common/colors'
-import timer from '../timer'
+import { frameScheduler } from '@renderer/common/frameScheduler'
 
 const BASE_SPEED_X = 0.5
 const BASE_SPEED_Y = -0.28125
@@ -82,11 +82,12 @@ class Particle {
     ctx.stroke()
   }
 
-  update(canvas: HTMLCanvasElement): void {
-    this.x += this.vx + BASE_SPEED_X
-    this.y += this.vy + BASE_SPEED_Y
-    this.vx += this.ax
-    this.vy += this.ay
+  update(canvas: HTMLCanvasElement, deltaMs: number): void {
+    const frames = (deltaMs * 60) / 1000
+    this.x += (this.vx + BASE_SPEED_X) * frames
+    this.y += (this.vy + BASE_SPEED_Y) * frames
+    this.vx += this.ax * frames
+    this.vy += this.ay * frames
     this.ax = (Math.random() - 0.5) * ACCELERATION
     this.ay = (Math.random() - 0.5) * ACCELERATION
     this.vx = Math.min(Math.max(this.vx / BASE_SPEED_X, -SPEED_RANGE), SPEED_RANGE) * BASE_SPEED_X
@@ -107,7 +108,7 @@ class Particle {
     }
 
     this.alpha = Math.max(
-      Math.min(this.alpha + (Math.random() - 0.5) * ALPHA_CHANGE_RATE, MAX_ALPHA),
+      Math.min(this.alpha + (Math.random() - 0.5) * ALPHA_CHANGE_RATE * frames, MAX_ALPHA),
       MIN_ALPHA
     )
   }
@@ -166,20 +167,10 @@ export default function Firefiles({
       })
     }
 
-    const update = (): void => {
+    const update = (deltaMs: number): void => {
       particles.forEach((p) => {
-        p.update(canvas!)
+        p.update(canvas!, deltaMs)
       })
-    }
-
-    const loop = (): void => {
-      if (unmounted) {
-        return
-      }
-      timer('Fireflies')
-      update()
-      draw()
-      requestAnimationFrame(loop)
     }
 
     const addParticle = (): void => {
@@ -187,14 +178,24 @@ export default function Firefiles({
       particles.unshift(Particle.createRandom(canvas!, theme, radiusBase))
     }
 
-    window.addEventListener('resize', resize)
-    resize()
-    loop()
+    if (canvas && ctx) {
+      window.addEventListener('resize', resize)
+      resize()
+    }
+    const unsubscribe =
+      canvas && ctx
+        ? frameScheduler.subscribe((deltaMs) => {
+            if (unmounted) return
+            update(deltaMs)
+            draw()
+          })
+        : (): void => undefined
 
     // 组件销毁时，清理事件监听、退出循环
     return (): void => {
-      window.removeEventListener('resize', resize)
+      if (canvas && ctx) window.removeEventListener('resize', resize)
       unmounted = true
+      unsubscribe()
     }
   }, [theme])
 

@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useRef } from 'react'
+import React, { useEffect, useRef } from 'react'
 import C, { ThemeTypeEnum } from '@renderer/common/colors'
-import timer from '../timer'
+import { frameScheduler } from '@renderer/common/frameScheduler'
 
 interface GlowEffectProps {
   theme: ThemeTypeEnum
@@ -9,8 +9,7 @@ interface GlowEffectProps {
 
 const GlowEffect: React.FC<GlowEffectProps> = ({ theme, height = 150 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const cacheCanvas = useRef<OffscreenCanvas>()
-  const animationFrameId = useRef<number>()
+  const cacheCanvas = useRef<HTMLCanvasElement | null>(null)
   const lastRenderTime = useRef<number>(0)
 
   // 光晕参数配置
@@ -28,47 +27,35 @@ const GlowEffect: React.FC<GlowEffectProps> = ({ theme, height = 150 }) => {
 
   // 初始化离屏Canvas
   useEffect(() => {
-    if (typeof OffscreenCanvas !== 'undefined') {
-      cacheCanvas.current = new OffscreenCanvas(GLOW_CONFIG.cacheWidth, height)
-      renderCache()
+    const cache = document.createElement('canvas')
+    cache.width = GLOW_CONFIG.cacheWidth
+    cache.height = height
+    cacheCanvas.current = cache
+    const ctx = cache.getContext('2d')
+    if (!ctx) {
+      cacheCanvas.current = null
+      return
     }
-    return (): void => {
-      if (animationFrameId.current) {
-        cancelAnimationFrame(animationFrameId.current)
-      }
-    }
-  }, [theme, height])
 
-  // 生成缓存内容
-  const renderCache = useCallback(() => {
-    if (!cacheCanvas.current) return
-
-    const ctx = cacheCanvas.current.getContext('2d')
-    if (!ctx) return
-
-    ctx.clearRect(0, 0, GLOW_CONFIG.cacheWidth + GLOW_CONFIG.amplitude, height)
-
-    // 闭包捕获最新值
-    const currentTheme = theme
-    const layerHeight = height * 2
     const layerWidth = GLOW_CONFIG.cacheWidth / GLOW_CONFIG.layers
-
-    // 绘制多层椭圆
-    for (let i = 0; i < GLOW_CONFIG.layers; i++) {
+    for (let index = 0; index < GLOW_CONFIG.layers; index++) {
       ctx.beginPath()
       ctx.ellipse(
-        i * layerWidth + layerWidth / 2, // X轴中心
-        height, // Y轴中心
-        layerWidth / 2 + 20, // X轴半径
-        layerHeight / 2, // Y轴半径
+        index * layerWidth + layerWidth / 2,
+        height,
+        layerWidth / 2 + 20,
+        height,
         0,
         0,
         Math.PI * 2
       )
-      ctx.fillStyle = C(currentTheme).random(GLOW_CONFIG.colorOffset)
+      ctx.fillStyle = C(theme).random(GLOW_CONFIG.colorOffset)
       ctx.fill()
     }
-  }, [theme, height]) // 显式声明依赖
+    return (): void => {
+      cacheCanvas.current = null
+    }
+  }, [theme, height])
 
   // 主绘制循环
   const draw = (timestamp: number): void => {
@@ -79,10 +66,7 @@ const GlowEffect: React.FC<GlowEffectProps> = ({ theme, height = 150 }) => {
     if (!ctx) return
 
     // 控制渲染频率
-    if (timestamp - lastRenderTime.current < GLOW_CONFIG.renderInterval) {
-      animationFrameId.current = requestAnimationFrame(draw)
-      return
-    }
+    if (timestamp - lastRenderTime.current < GLOW_CONFIG.renderInterval) return
     lastRenderTime.current = timestamp
 
     // 计算动态参数
@@ -91,7 +75,7 @@ const GlowEffect: React.FC<GlowEffectProps> = ({ theme, height = 150 }) => {
     const blur = GLOW_CONFIG.baseBlur + Math.abs(Math.sin(phase)) * GLOW_CONFIG.blurRange
 
     // 绘制逻辑
-    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    ctx.clearRect(0, 0, canvas.clientWidth, height)
     ctx.save()
     ctx.filter = `blur(${blur}px)`
     ctx.globalAlpha = GLOW_CONFIG.opacity
@@ -103,13 +87,10 @@ const GlowEffect: React.FC<GlowEffectProps> = ({ theme, height = 150 }) => {
       height, // 源高度
       offset - GLOW_CONFIG.amplitude, // 目标X
       0, // 目标Y
-      canvas.width + (GLOW_CONFIG.amplitude << 1), // 目标宽度
+      canvas.clientWidth + (GLOW_CONFIG.amplitude << 1), // 目标宽度
       height // 目标高度
     )
     ctx.restore()
-
-    timer('GlowEffect')
-    animationFrameId.current = requestAnimationFrame(draw)
   }
 
   // 初始化Canvas尺寸
@@ -119,17 +100,20 @@ const GlowEffect: React.FC<GlowEffectProps> = ({ theme, height = 150 }) => {
 
     const updateSize = (): void => {
       const dpr = window.devicePixelRatio || 1
-      canvas.width = canvas.clientWidth * dpr
-      canvas.height = height * dpr
+      const width = Math.round(canvas.clientWidth * dpr)
+      const heightInPixels = Math.round(height * dpr)
+      if (canvas.width !== width || canvas.height !== heightInPixels) {
+        canvas.width = width
+        canvas.height = heightInPixels
+      }
       canvas.style.height = `${height}px`
-      canvas.getContext('2d')?.scale(dpr, dpr)
+      canvas.getContext('2d')?.setTransform(dpr, 0, 0, dpr, 0, 0)
     }
 
     // 初始尺寸设置
     updateSize()
 
-    // 启动动画循环
-    animationFrameId.current = requestAnimationFrame(draw)
+    const unsubscribe = frameScheduler.subscribe((_deltaMs, now) => draw(now))
 
     // 响应式处理
     const resizeObserver = new ResizeObserver(updateSize)
@@ -138,9 +122,7 @@ const GlowEffect: React.FC<GlowEffectProps> = ({ theme, height = 150 }) => {
     // 清理函数
     return (): void => {
       resizeObserver.disconnect()
-      if (animationFrameId.current) {
-        cancelAnimationFrame(animationFrameId.current)
-      }
+      unsubscribe()
     }
   }, [theme, height])
 
