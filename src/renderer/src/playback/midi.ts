@@ -2,6 +2,8 @@ import { parseMidi, type MidiData, type MidiEvent } from 'midi-file'
 
 export interface MidiNote {
   pitch: number
+  /** MIDI Note On 力度（0-127）；未提供的旧数据按满力度处理。 */
+  velocity?: number
   start: number
   end: number
   track: number
@@ -303,6 +305,7 @@ export function parseMidiFile(bytes: Uint8Array): MidiArrangement {
           const notes = active.get(key) ?? []
           notes.push({
             pitch: event.noteNumber,
+            velocity: event.velocity,
             start: toSeconds(event.tick),
             end: 0,
             track: event.track
@@ -340,6 +343,8 @@ export function parseMidiFile(bytes: Uint8Array): MidiArrangement {
 export interface PlaybackEvent {
   time: number
   pitch: number
+  /** 音符力度；释放事件不需要该字段。 */
+  velocity?: number
   down: boolean
 }
 
@@ -356,7 +361,13 @@ export function createPlaybackEvents(
       // 同时起音只保留一个声部，时长不同时取最长值，不修改原始轨道。
       const key = `${note.pitch}:${note.start}`
       const previous = uniqueNotes.get(key)
-      if (!previous || note.end > previous.end) uniqueNotes.set(key, note)
+      if (
+        !previous ||
+        note.end > previous.end ||
+        (note.end === previous.end && (note.velocity ?? 127) > (previous.velocity ?? 127))
+      ) {
+        uniqueNotes.set(key, note)
+      }
     }
   }
 
@@ -367,10 +378,9 @@ export function createPlaybackEvents(
     const next = notes[index + 1]
     // 错时同音必须重击：截断旧音符，避免其原定 Note Off 切断新的声部。
     const end = next?.pitch === note.pitch ? Math.min(note.end, next.start) : note.end
-    result.push(
-      { time: note.start, pitch: note.pitch, down: true },
-      { time: end, pitch: note.pitch, down: false }
-    )
+    const noteOnEvent: PlaybackEvent = { time: note.start, pitch: note.pitch, down: true }
+    if (note.velocity !== undefined) noteOnEvent.velocity = note.velocity
+    result.push(noteOnEvent, { time: end, pitch: note.pitch, down: false })
   }
   // 音频、瀑布和硬件共享此顺序，确保重击时先释放再按下。
   return result.sort(

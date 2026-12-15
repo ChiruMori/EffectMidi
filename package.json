@@ -1,6 +1,6 @@
 {
   "name": "effect-midi",
-  "version": "v1.1.0-beta.b16",
+  "version": "v1.2.0-beta.b02",
   "description": "Effect Led Midi Controller",
   "license": "GPL-3.0-only",
   "main": "./out/main/index.js",

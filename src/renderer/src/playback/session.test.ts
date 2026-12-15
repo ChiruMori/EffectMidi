@@ -9,11 +9,13 @@ function createHarness() {
     | ((state: 'idle' | 'countdown' | 'playing' | 'paused' | 'draining', countdown: number) => void)
     | undefined
   let sendEvent: ((event: PlaybackEvent) => void) | undefined
+  let isDrained: (() => boolean) | undefined
   const audio = {
     load: vi.fn<() => Promise<void>>(async () => undefined),
     noteOn: vi.fn(),
     noteOff: vi.fn(),
     allNotesOff: vi.fn(),
+    isDrained: vi.fn(() => true),
     pause: vi.fn(),
     resume: vi.fn<() => Promise<void>>(async () => undefined),
     dispose: vi.fn(async () => undefined)
@@ -40,6 +42,7 @@ function createHarness() {
       finish = ports.onFinish
       changeState = ports.onStateChange
       sendEvent = ports.onEvent
+      isDrained = ports.isDrained
       return transport
     }
   })
@@ -50,7 +53,8 @@ function createHarness() {
     transport,
     keyboard,
     finish: () => finish?.(),
-    sendEvent: (event: PlaybackEvent) => sendEvent?.(event)
+    sendEvent: (event: PlaybackEvent) => sendEvent?.(event),
+    isDrained: () => isDrained?.() ?? true
   }
 }
 
@@ -135,6 +139,19 @@ describe('PlaybackSession', () => {
     expect(keyboard.clear).not.toHaveBeenCalled()
     sendEvent(events[0])
     expect(keyboard.noteOn).not.toHaveBeenCalled()
+  })
+
+  it('等待采样自然尾音与瀑布动画均排空后才结束播放', async () => {
+    const { session, audio, keyboard, isDrained } = createHarness()
+    audio.isDrained.mockReturnValue(false)
+    keyboard.isDrained.mockReturnValue(true)
+    await session.start(events)
+    expect(isDrained()).toBe(false)
+    audio.isDrained.mockReturnValue(true)
+    keyboard.isDrained.mockReturnValue(false)
+    expect(isDrained()).toBe(false)
+    keyboard.isDrained.mockReturnValue(true)
+    expect(isDrained()).toBe(true)
   })
 
   it('ignores stale asynchronous preparation after stop and releases locks on audio failure', async () => {

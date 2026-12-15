@@ -2,7 +2,13 @@ import { INSTRUMENTS, type InstrumentName, type InstrumentSample } from './instr
 
 export type SamplerAudioContext = Pick<
   AudioContext,
-  'currentTime' | 'destination' | 'createBufferSource' | 'decodeAudioData' | 'resume' | 'close'
+  | 'currentTime'
+  | 'destination'
+  | 'createBufferSource'
+  | 'createGain'
+  | 'decodeAudioData'
+  | 'resume'
+  | 'close'
 >
 
 export type SampleFetch = (
@@ -24,7 +30,10 @@ interface Voice {
   rate: number
   offset: number
   startedAt: number
+  velocity: number
+  released: boolean
   source?: AudioBufferSourceNode
+  gain?: GainNode
 }
 
 const LOOP_START_RATIO = 0.8
@@ -70,19 +79,25 @@ export class Sampler {
     this.samples = samples.sort((left, right) => left.pitch - right.pitch)
   }
 
-  noteOn(pitch: number): void {
+  noteOn(pitch: number, velocity = 127): void {
     this.assertUsable()
     if (!Number.isInteger(pitch) || pitch < 21 || pitch > 108) return
     if (this.samples.length === 0) throw new Error('请先加载音色')
     const sample = this.samples.reduce((nearest, candidate) =>
       Math.abs(pitch - candidate.pitch) < Math.abs(pitch - nearest.pitch) ? candidate : nearest
     )
-    this.noteOff(pitch)
+    const previous = this.voices.get(pitch)
+    if (previous) {
+      this.voices.delete(pitch)
+      this.stopVoice(previous)
+    }
     const voice: Voice = {
       buffer: sample.buffer,
       rate: 2 ** ((pitch - sample.pitch) / 12),
       offset: 0,
-      startedAt: 0
+      startedAt: 0,
+      velocity: normalizeVelocity(velocity),
+      released: false
     }
     this.voices.set(pitch, voice)
     if (this.paused) return
@@ -96,13 +111,19 @@ export class Sampler {
 
   noteOff(pitch: number): void {
     const voice = this.voices.get(pitch)
-    if (!voice) return
-    this.voices.delete(pitch)
-    this.stopVoice(voice)
+    if (!voice || voice.released) return
+    voice.released = true
+    // Note Off 停止循环但保留当前播放位置，让采样自身的尾音自然结束。
+    if (voice.source) voice.source.loop = false
   }
 
   allNotesOff(): void {
-    for (const pitch of this.voices.keys()) this.noteOff(pitch)
+    for (const voice of this.voices.values()) this.stopVoice(voice)
+    this.voices.clear()
+  }
+
+  isDrained(): boolean {
+    return this.voices.size === 0
   }
 
   pause(): void {
@@ -111,15 +132,16 @@ export class Sampler {
     if (this.paused || this.disposed) return
     this.paused = true
     const now = this.context.currentTime
-    for (const voice of this.voices.values()) {
+    for (const [pitch, voice] of this.voices) {
       if (!voice.source) continue
       // offset 使用采样秒数，需要乘变调倍率，并折回尾部循环区间。
       voice.offset += (now - voice.startedAt) * voice.rate
       const loopStart = voice.buffer.duration * LOOP_START_RATIO
-      if (voice.offset >= voice.buffer.duration) {
+      if (!voice.released && voice.offset >= voice.buffer.duration) {
         voice.offset =
           loopStart + ((voice.offset - loopStart) % (voice.buffer.duration - loopStart))
       }
+      if (voice.released && voice.offset >= voice.buffer.duration) this.voices.delete(pitch)
       this.stopVoice(voice)
     }
   }
@@ -132,7 +154,8 @@ export class Sampler {
     this.paused = false
     try {
       for (const [pitch, voice] of this.voices) {
-        if (!voice.source) this.startVoice(pitch, voice)
+        if (!voice.source && voice.offset < voice.buffer.duration) this.startVoice(pitch, voice)
+        else if (!voice.source) this.voices.delete(pitch)
       }
     } catch (error) {
       this.pause()
@@ -177,24 +200,32 @@ export class Sampler {
 
   private startVoice(pitch: number, voice: Voice): void {
     const source = this.context.createBufferSource()
+    const gain = this.context.createGain()
     source.buffer = voice.buffer
     source.playbackRate.value = voice.rate
-    source.loop = true
+    source.loop = !voice.released
     source.loopStart = voice.buffer.duration * LOOP_START_RATIO
     source.loopEnd = voice.buffer.duration
+    gain.gain.value = voice.velocity
     source.onended = (): void => {
       if (voice.source !== source) return
-      this.voices.delete(pitch)
+      if (this.voices.get(pitch) === voice) this.voices.delete(pitch)
+      voice.source = undefined
+      voice.gain = undefined
       source.disconnect()
+      gain.disconnect()
     }
     try {
-      source.connect(this.context.destination)
+      source.connect(gain)
+      gain.connect(this.context.destination)
       voice.startedAt = this.context.currentTime
       source.start(0, voice.offset)
       voice.source = source
+      voice.gain = gain
     } catch (error) {
       source.onended = null
       source.disconnect()
+      gain.disconnect()
       throw error
     }
   }
@@ -203,11 +234,21 @@ export class Sampler {
     const source = voice.source
     if (!source) return
     voice.source = undefined
+    const gain = voice.gain
     source.onended = null
     try {
       source.stop()
     } finally {
       source.disconnect()
+      gain?.disconnect()
+      voice.gain = undefined
     }
   }
+}
+
+function normalizeVelocity(velocity: number): number {
+  if (!Number.isFinite(velocity)) return 1
+  const normalized = Math.min(1, Math.max(0, velocity / 127))
+  // 振幅采用平方曲线，避免 MIDI 中低力度过响，增强强弱层次。
+  return normalized * normalized
 }
