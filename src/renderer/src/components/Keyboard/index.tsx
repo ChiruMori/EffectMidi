@@ -10,6 +10,9 @@ import Waterfall, { WaterfallRef } from './Waterfall'
 import './index.styl'
 import GlowEffect from '../effects/Glow'
 import { usePlayback } from '@renderer/playback/PlaybackContext'
+import { useReducedMotion } from '@renderer/components/effects/useReducedMotion'
+import NoteParticles, { NoteParticlesRef } from '@renderer/components/effects/NoteParticles'
+import Hanabi, { HanabiRef } from './Hanabi'
 
 const whiteKeyCnt = 52
 const startScore = 'A1'
@@ -23,7 +26,10 @@ export default function Keyboard(): JSX.Element {
   playbackRef.current = playback
   const colorType = useAppSelector(themeSelector)
   const waterfallRef = useRef<WaterfallRef>(null)
+  const keyParticlesRef = useRef<NoteParticlesRef>(null)
+  const sparkRef = useRef<HanabiRef>(null)
   const particle = useAppSelector(particleSelector)
+  const reducedMotion = useReducedMotion()
   const dispatch = useAppDispatch()
 
   // 初始化键盘
@@ -48,12 +54,17 @@ export default function Keyboard(): JSX.Element {
   const pressKey = useCallback((index: number): void => {
     const targetScore = Score.fromMidi(index)
     const key = targetScore.toString()
-    if (activeKeysRef.current.has(key)) return
+    if (activeKeysRef.current.has(key)) {
+      waterfallRef.current?.rectEnd(key)
+      activeKeysRef.current.delete(key)
+    }
     activeKeysRef.current.add(key)
     setActiveKeys(new Set(activeKeysRef.current))
     ipcClient.keyDown(index)
     const [beginPerct, endPerct] = targetScore.getPerct(1 / whiteKeyCnt, (1 / whiteKeyCnt) * 0.6)
     waterfallRef.current?.rectBegin(key, beginPerct, endPerct)
+    keyParticlesRef.current?.noteOn(key, beginPerct, endPerct)
+    sparkRef.current?.noteOn(key, beginPerct, endPerct)
   }, [])
 
   const releaseKey = useCallback((index: number): void => {
@@ -65,6 +76,8 @@ export default function Keyboard(): JSX.Element {
       ipcClient.keyUp(index)
     }
     waterfallRef.current?.rectEnd(key)
+    keyParticlesRef.current?.noteOff(key)
+    sparkRef.current?.noteOff(key)
   }, [])
 
   const clear = useCallback((): void => {
@@ -73,6 +86,8 @@ export default function Keyboard(): JSX.Element {
     activeKeysRef.current.clear()
     setActiveKeys(new Set())
     waterfallRef.current?.clear()
+    keyParticlesRef.current?.clear()
+    sparkRef.current?.clear()
   }, [])
 
   const port = useMemo(
@@ -80,8 +95,15 @@ export default function Keyboard(): JSX.Element {
       noteOn: (pitch: number): void => pressKey(pitch - 21),
       noteOff: (pitch: number): void => releaseKey(pitch - 21),
       clear,
-      setPaused: (paused: boolean): void => waterfallRef.current?.setPaused(paused),
-      isDrained: (): boolean => waterfallRef.current?.isDrained() ?? true
+      setPaused: (paused: boolean): void => {
+        waterfallRef.current?.setPaused(paused)
+        keyParticlesRef.current?.setPaused(paused)
+        sparkRef.current?.setPaused(paused)
+      },
+      isDrained: (): boolean =>
+        (waterfallRef.current?.isDrained() ?? true) &&
+        (keyParticlesRef.current?.isDrained() ?? true) &&
+        (sparkRef.current?.isDrained() ?? true)
     }),
     [pressKey, releaseKey, clear]
   )
@@ -123,15 +145,38 @@ export default function Keyboard(): JSX.Element {
 
   return (
     <>
-      <div className={particle.enableWaterfall ? '' : 'hidden'}>
+      <div>
         <Waterfall
           ref={waterfallRef}
           theme={colorType}
           isLocked={isLocked}
-          enabled={particle.enableWaterfall}
+          enabled={particle.waterfallStyle !== 'off'}
+          effects={particle}
+          reducedMotion={reducedMotion}
         />
-        {particle.enableWaterfall && <GlowEffect theme={colorType} height={30} />}
+        {particle.glowStyle !== 'off' && (
+          <GlowEffect
+            theme={colorType}
+            height={30}
+            style={particle.glowStyle}
+            reducedMotion={reducedMotion}
+          />
+        )}
       </div>
+      <NoteParticles
+        ref={keyParticlesRef}
+        theme={colorType}
+        enabled={
+          (particle.keyStyle === 'mist' || particle.keyStyle === 'firefly') && !reducedMotion
+        }
+        mode={particle.keyStyle === 'firefly' ? 'firefly' : 'mist'}
+      />
+      <Hanabi
+        ref={sparkRef}
+        theme={colorType}
+        enabled={particle.keyStyle === 'spark'}
+        reducedMotion={reducedMotion}
+      />
       <div className="absolute w-full h-1/6 bg-white bottom-0 z-40">
         <div className="flex flex-nowrap size-full kb-container">
           {keyboards.map((scoreTuple, idx) => (

@@ -1,4 +1,11 @@
-import { createSlice } from '@reduxjs/toolkit'
+import { createSelector, createSlice, PayloadAction } from '@reduxjs/toolkit'
+import {
+  defaultVisualEffects,
+  EffectRegion,
+  isVisualEffect,
+  resolveVisualEffects,
+  VisualEffects
+} from './visualEffects'
 import { Lang } from '../lang'
 import 'immer'
 import { ThemeTypeEnum } from '@renderer/common/colors'
@@ -94,9 +101,18 @@ export const particleSlice = createSlice({
     enableFirefiles: true,
     enableClickGranule: true,
     enableWaterfall: true,
-    waterfallSpeed: 20
+    waterfallSpeed: 20,
+    ...defaultVisualEffects
   },
   reducers: {
+    setVisualEffect: (state, action: PayloadAction<{ region: EffectRegion; effect: string }>) => {
+      const { region, effect } = action.payload
+      if (!isVisualEffect(region, effect)) return
+      Object.assign(state, { [region]: effect })
+      if (region === 'backgroundStyle') state.enableFirefiles = effect !== 'off'
+      if (region === 'clickStyle') state.enableClickGranule = effect !== 'off'
+      if (region === 'waterfallStyle') state.enableWaterfall = effect !== 'off'
+    },
     setFirefiles: (state, action) => {
       return {
         ...state,
@@ -250,23 +266,18 @@ export const enableEmbeddedSelector = (state: RootState): boolean =>
   state.enableEmbedded?.enableEmbedded || false
 export const themeSelector = (state: RootState): ThemeTypeEnum =>
   state.theme?.theme || ThemeTypeEnum.SKY
-export const particleSelector = (
-  state: RootState
-): {
-  enableFirefiles: boolean
-  enableClickGranule: boolean
-  enableWaterfall: boolean
-  waterfallSpeed: number
-} => {
-  return (
-    state.particle || {
-      enableFirefiles: true,
-      enableClickGranule: true,
-      enableWaterfall: true,
-      waterfallSpeed: 20
-    }
-  )
-}
+// 旧版持久化状态可能缺少效果字段，此 selector 会提供默认值。
+export const particleSelector = createSelector(
+  [(state: RootState): RootState['particle'] => state.particle],
+  (particle): ReturnType<typeof particleSlice.reducer> & VisualEffects => ({
+    enableFirefiles: true,
+    enableClickGranule: true,
+    enableWaterfall: true,
+    waterfallSpeed: 20,
+    ...particle,
+    ...resolveVisualEffects(particle)
+  })
+)
 export const ledSelector = (
   state: RootState
 ): { bgColor: string; fgColor: string; endColor: string; residue: number; diffusion: number } => {

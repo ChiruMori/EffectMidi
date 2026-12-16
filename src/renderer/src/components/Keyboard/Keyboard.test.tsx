@@ -20,6 +20,13 @@ const mocks = vi.hoisted(() => ({
     setPaused: vi.fn(),
     isDrained: vi.fn(() => true)
   },
+  spark: {
+    noteOn: vi.fn(),
+    noteOff: vi.fn(),
+    clear: vi.fn(),
+    setPaused: vi.fn(),
+    isDrained: vi.fn(() => true)
+  },
   midi: { handlers: undefined as any },
   ipc: { keyDown: vi.fn(), keyUp: vi.fn() },
   callbacks: {
@@ -59,6 +66,38 @@ vi.mock('@renderer/components/Keyboard/Waterfall', async () => {
   }
 })
 vi.mock('@renderer/components/effects/Glow', () => ({ default: () => null }))
+vi.mock('@renderer/components/Keyboard/Hanabi', async () => {
+  const React = await import('react')
+  return {
+    default: React.forwardRef((_props, ref) => {
+      React.useImperativeHandle(ref, () => ({
+        ...mocks.spark,
+        emitParticles: vi.fn(),
+        clear: vi.fn(),
+        setPaused: vi.fn(),
+        isDrained: () => true
+      }))
+      return null
+    })
+  }
+})
+vi.mock('@renderer/components/effects/NoteParticles', async () => {
+  const React = await import('react')
+  return {
+    default: React.forwardRef((_props, ref) => {
+      React.useImperativeHandle(ref, () => ({
+        noteOn: vi.fn(),
+        noteOff: vi.fn(),
+        burst: vi.fn(),
+        emitParticles: vi.fn(),
+        clear: vi.fn(),
+        setPaused: vi.fn(),
+        isDrained: () => true
+      }))
+      return null
+    })
+  }
+})
 vi.mock('@renderer/common/statisticsBatcher.mjs', () => ({
   createStatisticsBatcher: () => ({ addScore: vi.fn(), addPaddle: vi.fn(), dispose: vi.fn() })
 }))
@@ -69,6 +108,8 @@ beforeEach(() => {
   mocks.ipc.keyUp.mockReset()
   mocks.canvas.rectBegin.mockReset()
   mocks.canvas.rectEnd.mockReset()
+  mocks.spark.noteOn.mockReset()
+  mocks.spark.noteOff.mockReset()
   mocks.playback.locked = false
   mocks.playback.isLocked.mockReturnValue(false)
   mocks.playback.registerKeyboard.mockImplementation(() => vi.fn())
@@ -135,6 +176,19 @@ describe('Keyboard 播放端口与输入隔离', () => {
     })
     expect(mocks.ipc.keyDown).toHaveBeenCalledWith(0)
     expect(mocks.ipc.keyUp).toHaveBeenCalledWith(87)
+  })
+
+  it('星火使用独立的旧式粒子层，特效切换不会重连 MIDI 输入', () => {
+    const view = render(<Keyboard />)
+    const port = mocks.playback.registerKeyboard.mock.calls[0][0]
+    act(() => {
+      port.noteOn(60)
+      port.noteOff(60)
+    })
+    expect(mocks.spark.noteOn).toHaveBeenCalledWith('C5', expect.any(Number), expect.any(Number))
+    expect(mocks.spark.noteOff).toHaveBeenCalledWith('C5')
+    expect(mocks.playback.registerKeyboard).toHaveBeenCalledTimes(1)
+    view.unmount()
   })
 
   it('锁定读取是同步的，拦截锁定后的设备按键与踏板事件', () => {

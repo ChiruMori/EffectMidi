@@ -15,7 +15,7 @@ import EmSelect from '../../basic/EmSelect'
 import EmImgPicker from '@renderer/components/basic/EmImgPicker'
 import EmRangeSlider from '@renderer/components/basic/EmRangeSlider'
 import EmCubeChecker from '@renderer/components/basic/EmCubeChecker'
-import EmSwitch from '@renderer/components/basic/EmSwitch'
+import { EffectRegion, visualEffectOptions } from '@renderer/config/visualEffects'
 
 export default function Appearance({ hidden }: { hidden: boolean }): JSX.Element {
   const txt = lang()
@@ -77,30 +77,21 @@ export default function Appearance({ hidden }: { hidden: boolean }): JSX.Element
             dispatch(themeSlice.actions.setType(val))
           }}
         />
-        <EmSwitch
-          label={txt('appearance.particle.fireflies-label')}
-          description={txt('appearance.particle.fireflies-desc')}
-          initValue={nowParticle.enableFirefiles}
-          onChange={(val) => {
-            dispatch(particleSlice.actions.setFirefiles(val))
-          }}
-        />
-        <EmSwitch
-          label={txt('appearance.particle.granule-label')}
-          description={txt('appearance.particle.granule-desc')}
-          initValue={nowParticle.enableClickGranule}
-          onChange={(val) => {
-            dispatch(particleSlice.actions.setClickGranule(val))
-          }}
-        />
-        <EmSwitch
-          label={txt('appearance.particle.waterfall-label')}
-          description={txt('appearance.particle.waterfall-desc')}
-          initValue={nowParticle.enableWaterfall}
-          onChange={(val) => {
-            dispatch(particleSlice.actions.setWaterfall(val))
-          }}
-        />
+        {(Object.keys(visualEffectOptions) as EffectRegion[]).map((region) => (
+          <EmSelect
+            key={region}
+            label={txt(`appearance.particle.${regionLabels[region]}-label`)}
+            description={txt(`appearance.particle.${regionLabels[region]}-desc`)}
+            options={visualEffectOptions[region].map((effect) => ({
+              val: effect,
+              label: txt(`appearance.particle.effect.${effect}`)
+            }))}
+            initValue={nowParticle[region]}
+            onChange={(effect) => {
+              dispatch(particleSlice.actions.setVisualEffect({ region, effect }))
+            }}
+          />
+        ))}
         <EmRangeSlider
           min={5}
           max={65}
@@ -116,4 +107,12 @@ export default function Appearance({ hidden }: { hidden: boolean }): JSX.Element
       </div>
     </div>
   )
+}
+
+const regionLabels: Record<EffectRegion, string> = {
+  waterfallStyle: 'waterfall-style',
+  keyStyle: 'key-style',
+  backgroundStyle: 'background-style',
+  glowStyle: 'glow-style',
+  clickStyle: 'granule'
 }

@@ -111,13 +111,25 @@ export class PlaybackSession {
     })
   }
 
+  /** 窗口失焦时只暂停正式播放；预览、加载和已暂停会话不受影响。 */
+  pause = (): void => {
+    if (
+      !this.snapshot.locked ||
+      this.snapshot.stage === 'loading' ||
+      this.snapshot.stage === 'idle' ||
+      this.snapshot.stage === 'paused'
+    )
+      return
+    ++this.resumeOperation
+    this.transport.pause()
+    this.audio?.pause()
+    this.keyboard?.setPaused(true)
+  }
+
   togglePause = async (): Promise<void> => {
     if (!this.snapshot.locked || this.snapshot.stage === 'loading') return
     if (this.snapshot.stage !== 'paused') {
-      ++this.resumeOperation
-      this.transport.pause()
-      this.audio?.pause()
-      this.keyboard?.setPaused(true)
+      this.pause()
       return
     }
     const generation = this.generation

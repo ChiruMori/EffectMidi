@@ -125,6 +125,20 @@ describe('PlaybackSession', () => {
     expect(session.getSnapshot().menuFolded).toBe(false)
   })
 
+  it('失焦暂停正式播放且重复失焦安全，重新聚焦不自动恢复', async () => {
+    const { session, audio, transport, keyboard } = createHarness()
+    await session.start(events)
+    session.pause()
+    session.pause()
+    expect(transport.pause).toHaveBeenCalledOnce()
+    expect(audio.pause).toHaveBeenCalledOnce()
+    expect(keyboard.setPaused).toHaveBeenCalledOnce()
+    expect(keyboard.setPaused).toHaveBeenCalledWith(true)
+    // 聚焦本身不触发恢复；仅用户主动切换暂停才恢复。
+    expect(transport.resume).not.toHaveBeenCalled()
+    expect(session.getSnapshot().stage).toBe('paused')
+  })
+
   it('plays one track from its first note without locking device input', async () => {
     const { session, transport, keyboard, sendEvent } = createHarness()
     await session.preview(track)

@@ -8,10 +8,13 @@ import { useEffect } from 'react'
 import { NotificationProvider } from './components/basic/EmNotifacation'
 import { PlaybackProvider } from './playback/PlaybackContext'
 import PlaybackStatus from './playback/PlaybackStatus'
+import Ambient from './components/effects/Ambient'
+import { useReducedMotion } from './components/effects/useReducedMotion'
 
 function App(): JSX.Element {
   const theme = useAppSelector(themeSelector)
   const particleConfig = useAppSelector(particleSelector)
+  const reducedMotion = useReducedMotion()
 
   useEffect(() => {
     window.api.onPing(() => {
@@ -22,8 +25,17 @@ function App(): JSX.Element {
   return (
     <>
       <NotificationProvider>
-        {particleConfig.enableFirefiles && <Filefiles theme={theme} />}
-        {particleConfig.enableClickGranule && <ClickGranule theme={theme} />}
+        {particleConfig.backgroundStyle === 'starfield' ||
+        particleConfig.backgroundStyle === 'snow' ? (
+          <Ambient
+            theme={theme}
+            style={particleConfig.backgroundStyle}
+            reducedMotion={reducedMotion}
+          />
+        ) : particleConfig.backgroundStyle === 'fireflies' && !reducedMotion ? (
+          <Filefiles theme={theme} />
+        ) : null}
+        {particleConfig.clickStyle === 'click' && !reducedMotion && <ClickGranule theme={theme} />}
         <PlaybackProvider>
           <ConfigMenu />
           <Keyboard />

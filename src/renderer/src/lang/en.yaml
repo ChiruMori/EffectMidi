@@ -40,12 +40,30 @@ appearance:
   theme-label: Theme
   theme-desc: Choose a theme
   particle:
-    fireflies-label: Background Animation
-    fireflies-desc: Enable background firefly animation, disabling can improve performance
-    granule-label: Click Animation
-    granule-desc: Enable click particle animation, disabling can improve performance
-    waterfall-label: Key Animation
-    waterfall-desc: Enable key waterfall animation (including pedal), disabling can improve performance
+    granule-label: Click Effect
+    granule-desc: Choose the particle effect shown when a key is pressed
+    waterfall-style-label: Waterfall Effect
+    waterfall-style-desc: Choose how note waterfalls are drawn
+    key-style-label: Key Feedback
+    key-style-desc: Choose the visual response to key presses
+    background-style-label: Background Effect
+    background-style-desc: Choose the background animation
+    glow-style-label: Keyboard Glow
+    glow-style-desc: Choose the light effect above the keyboard
+    effect:
+      off: Off
+      gradient: Theme Gradient
+      crystal: Crystal
+      constellation: Star Link
+      spark: Spark
+      mist: Mist
+      firefly: Fireflies
+      fireflies: Floating Lights
+      starfield: Starfield Journey
+      snow: Falling Snow
+      halo: Halo
+      electric: Electric Arc
+      click: Click Particles
     waterfall-speed-label: Key Animation Speed
     waterfall-speed-desc: The reference value for the waterfall speed of the notes, the actual speed is also affected by the frame rate
 devices:

@@ -1,13 +1,17 @@
-import React, { useEffect, useImperativeHandle, useRef } from 'react'
+import React, { useEffect, useImperativeHandle, useRef, useState } from 'react'
 import C, { ThemeTypeEnum } from '@renderer/common/colors'
 import { frameScheduler } from '@renderer/common/frameScheduler'
+import { resizeCanvasToElement } from '@renderer/common/canvas'
 
 export interface ParticlesProps {
   theme: ThemeTypeEnum
   enabled?: boolean
+  reducedMotion?: boolean
 }
 
 export interface HanabiRef {
+  noteOn: (key: string, from: number, to: number) => void
+  noteOff: (key: string) => void
   emitParticles: (x: number, width: number, deltaMs?: number) => void
   clear: () => void
   setPaused: (paused: boolean) => void
@@ -47,17 +51,19 @@ const particleLength = 4
 const gradientPosition = 0.85
 
 const Hanabi = React.forwardRef((props: ParticlesProps, ref: React.Ref<HanabiRef>): JSX.Element => {
-  const { theme, enabled = true } = props
+  const { theme, enabled = true, reducedMotion = false } = props
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const [hasActivity, setHasActivity] = useState(false)
   const particles = useRef<Particle[]>([])
   const paused = useRef(false)
   const emissionRemainder = useRef(0)
   const wind = useRef({ counter: 0, gravity: gravityXBase })
+  const heldNotes = useRef(new Map<string, { from: number; to: number }>())
 
   function createParticle(x: number): Particle {
     return {
       x,
-      y: canvasRef.current!.height,
+      y: canvasRef.current!.height * (5 / 6),
       vx: (Math.random() - 0.5) * speedShakeX,
       vy: (-Math.random() * baseSpeedY) / 2 + baseSpeedY,
       life: 1,
@@ -111,6 +117,12 @@ const Hanabi = React.forwardRef((props: ParticlesProps, ref: React.Ref<HanabiRef
   }
 
   useEffect(() => {
+    if (!enabled || reducedMotion) {
+      particles.current = []
+      emissionRemainder.current = 0
+      heldNotes.current.clear()
+      setHasActivity(false)
+    }
     const canvas = canvasRef.current
     const ctx = canvas?.getContext('2d')
     let unmounted = false
@@ -119,36 +131,66 @@ const Hanabi = React.forwardRef((props: ParticlesProps, ref: React.Ref<HanabiRef
       const canvas = canvasRef.current
       if (canvas) {
         // 重置为父容器（DIV）大小
-        canvas!.height = canvas!.clientHeight
-        canvas!.width = canvas!.clientWidth
+        resizeCanvasToElement(canvas)
       }
     }
 
-    if (ctx && enabled) {
-      canvas!.width = window.innerWidth
-      canvas!.height = window.innerHeight
+    if (ctx && enabled && !reducedMotion) {
+      resize()
       window.addEventListener('resize', resize)
     }
-    const unsubscribe = enabled
-      ? frameScheduler.subscribe((deltaMs) => {
-          if (unmounted || !ctx) return
-          if (!paused.current) step(deltaMs)
-          draw(ctx)
-        })
-      : (): void => undefined
+    const unsubscribe =
+      enabled && !reducedMotion && hasActivity && ctx
+        ? frameScheduler.subscribe((deltaMs) => {
+            if (unmounted || !ctx) return
+            if (heldNotes.current.size === 0 && particles.current.length === 0) {
+              ctx.clearRect(0, 0, canvas?.width ?? 0, canvas?.height ?? 0)
+              setHasActivity(false)
+              return
+            }
+            if (!paused.current) {
+              const width = canvas?.clientWidth ?? 0
+              for (const note of heldNotes.current.values()) {
+                const count =
+                  (width * (note.to - note.from) * particleCountFactor * deltaMs * 60) / 1000 +
+                  emissionRemainder.current
+                const particleCount = Math.floor(count)
+                emissionRemainder.current = count - particleCount
+                for (let index = 0; index < particleCount; index++) {
+                  particles.current.push(
+                    createParticle(
+                      width * note.from + Math.random() * width * (note.to - note.from)
+                    )
+                  )
+                }
+              }
+              step(deltaMs)
+            }
+            draw(ctx)
+          })
+        : (): void => undefined
 
     return (): void => {
       unmounted = true
       unsubscribe()
       window.removeEventListener('resize', resize)
     }
-  }, [theme, enabled])
+  }, [theme, enabled, reducedMotion, hasActivity])
 
   useImperativeHandle(
     ref,
     () => ({
+      noteOn: (key, from, to): void => {
+        if (!paused.current && enabled && !reducedMotion) {
+          heldNotes.current.set(key, { from, to })
+          setHasActivity(true)
+        }
+      },
+      noteOff: (key): void => {
+        heldNotes.current.delete(key)
+      },
       emitParticles: (x: number, width: number, deltaMs = 1000 / 60): void => {
-        if (paused.current) return
+        if (paused.current || reducedMotion) return
         // 在底部随机位置生成粒子
         const count =
           (width * particleCountFactor * deltaMs * 60) / 1000 + emissionRemainder.current
@@ -158,11 +200,14 @@ const Hanabi = React.forwardRef((props: ParticlesProps, ref: React.Ref<HanabiRef
           const particleX = x + Math.random() * width
           particles.current.push(createParticle(particleX))
         }
+        if (particleCount > 0) setHasActivity(true)
       },
       clear: (): void => {
         particles.current = []
+        heldNotes.current.clear()
         paused.current = false
         emissionRemainder.current = 0
+        setHasActivity(false)
         const canvas = canvasRef.current
         canvas?.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height)
       },
@@ -171,7 +216,7 @@ const Hanabi = React.forwardRef((props: ParticlesProps, ref: React.Ref<HanabiRef
       },
       isDrained: (): boolean => particles.current.length === 0
     }),
-    []
+    [enabled, reducedMotion]
   )
 
   return (
