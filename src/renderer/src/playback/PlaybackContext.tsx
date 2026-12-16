@@ -38,9 +38,17 @@ export function PlaybackProvider({ children }: { children: ReactNode }): JSX.Ele
       event.preventDefault()
       void session.togglePause()
     }
+    const onBlur = (): void => session.pause()
+    const onVisibilityChange = (): void => {
+      if (document.visibilityState === 'hidden') session.pause()
+    }
     window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('blur', onBlur)
+    document.addEventListener('visibilitychange', onVisibilityChange)
     return (): void => {
       window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('blur', onBlur)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
       // React StrictMode 会在开发环境立即执行一次模拟卸载；延后一微任务确认是真正卸载。
       queueMicrotask(() => {
         if (lifecycle.current === currentLifecycle) session.dispose()

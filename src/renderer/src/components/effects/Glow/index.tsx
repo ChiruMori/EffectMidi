@@ -1,13 +1,21 @@
 import React, { useEffect, useRef } from 'react'
-import C, { ThemeTypeEnum } from '@renderer/common/colors'
+import C, { getMidColor, ThemeTypeEnum } from '@renderer/common/colors'
 import { frameScheduler } from '@renderer/common/frameScheduler'
+import { resizeCanvasToElement } from '@renderer/common/canvas'
 
 interface GlowEffectProps {
   theme: ThemeTypeEnum
   height?: number
+  style?: 'off' | 'halo' | 'electric'
+  reducedMotion?: boolean
 }
 
-const GlowEffect: React.FC<GlowEffectProps> = ({ theme, height = 150 }) => {
+const GlowEffect: React.FC<GlowEffectProps> = ({
+  theme,
+  height = 150,
+  style = 'halo',
+  reducedMotion = false
+}) => {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const cacheCanvas = useRef<HTMLCanvasElement | null>(null)
   const lastRenderTime = useRef<number>(0)
@@ -27,6 +35,7 @@ const GlowEffect: React.FC<GlowEffectProps> = ({ theme, height = 150 }) => {
 
   // 初始化离屏Canvas
   useEffect(() => {
+    if (style !== 'halo') return
     const cache = document.createElement('canvas')
     cache.width = GLOW_CONFIG.cacheWidth
     cache.height = height
@@ -55,7 +64,7 @@ const GlowEffect: React.FC<GlowEffectProps> = ({ theme, height = 150 }) => {
     return (): void => {
       cacheCanvas.current = null
     }
-  }, [theme, height])
+  }, [theme, height, style])
 
   // 主绘制循环
   const draw = (timestamp: number): void => {
@@ -107,13 +116,18 @@ const GlowEffect: React.FC<GlowEffectProps> = ({ theme, height = 150 }) => {
         canvas.height = heightInPixels
       }
       canvas.style.height = `${height}px`
-      canvas.getContext('2d')?.setTransform(dpr, 0, 0, dpr, 0, 0)
+      if (style === 'electric') resizeCanvasToElement(canvas)
+      else canvas.getContext('2d')?.setTransform(dpr, 0, 0, dpr, 0, 0)
     }
 
     // 初始尺寸设置
     updateSize()
+    if (reducedMotion && style === 'halo') draw(performance.now())
 
-    const unsubscribe = frameScheduler.subscribe((_deltaMs, now) => draw(now))
+    const unsubscribe =
+      reducedMotion || style !== 'halo'
+        ? (): void => undefined
+        : frameScheduler.subscribe((_deltaMs, now) => draw(now))
 
     // 响应式处理
     const resizeObserver = new ResizeObserver(updateSize)
@@ -124,7 +138,76 @@ const GlowEffect: React.FC<GlowEffectProps> = ({ theme, height = 150 }) => {
       resizeObserver.disconnect()
       unsubscribe()
     }
-  }, [theme, height])
+  }, [theme, height, reducedMotion, style])
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    const ctx = canvas?.getContext('2d')
+    if (!canvas || !ctx || style !== 'electric') return
+    let phase = 0
+    let elapsed = 0
+    const pointCount = Math.max(16, Math.min(40, Math.floor(canvas.clientWidth / 28)))
+    const curves = Array.from({ length: 3 }, (_, curve) =>
+      Array.from({ length: pointCount }, (_, index) => ({
+        x: index / (pointCount - 1),
+        y: 0.58 + curve * 0.08 + Math.random() * 0.12
+      }))
+    )
+    const resize = (): void => resizeCanvasToElement(canvas)
+    resize()
+    const unsubscribe = reducedMotion
+      ? (): void => undefined
+      : frameScheduler.subscribe((delta) => {
+          elapsed += delta
+          if (elapsed < 50) return
+          phase += elapsed * 0.018
+          elapsed = 0
+          const width = canvas.clientWidth
+          ctx.clearRect(0, 0, width, height)
+          ctx.globalCompositeOperation = 'lighter'
+          curves.forEach((points, curve) => {
+            const gradient = ctx.createLinearGradient(0, 0, width, 0)
+            gradient.addColorStop(0, C(theme).main)
+            gradient.addColorStop(0.5, getMidColor(0.5, C(theme).main, C(theme).sub))
+            gradient.addColorStop(1, C(theme).sub)
+            ctx.beginPath()
+            points.forEach((point, index) => {
+              const x = point.x * width
+              const wave =
+                curve === 0
+                  ? Math.sin(phase + index * 0.55) * 0.18
+                  : curve === 1
+                    ? Math.sin(phase * 1.4 - index * 0.38) * 0.18
+                    : Math.sin(phase * 0.65 + index * 0.95) * 0.24
+              const y = height * (point.y + wave)
+              if (index === 0) ctx.moveTo(x, y)
+              else ctx.quadraticCurveTo((points[index - 1].x * width + x) / 2, y, x, y)
+            })
+            ctx.globalAlpha = 0.95
+            ctx.strokeStyle = gradient
+            ctx.lineWidth = 3
+            ctx.shadowColor = getMidColor(0.5, C(theme).main, C(theme).sub)
+            ctx.shadowBlur = 30
+            ctx.stroke()
+            ctx.globalAlpha = 1
+            ctx.lineWidth = 2
+            ctx.shadowColor = C(theme).main
+            ctx.shadowBlur = 18
+            ctx.stroke()
+            ctx.shadowBlur = 0
+            ctx.globalAlpha = 0.95
+            ctx.lineWidth = 0.425
+            ctx.strokeStyle = '#ffffff'
+            ctx.stroke()
+          })
+        })
+    const observer = new ResizeObserver(resize)
+    observer.observe(canvas.parentElement!)
+    return (): void => {
+      unsubscribe()
+      observer.disconnect()
+    }
+  }, [theme, height, style, reducedMotion])
 
   return (
     <div
@@ -136,7 +219,13 @@ const GlowEffect: React.FC<GlowEffectProps> = ({ theme, height = 150 }) => {
           '-webkit-linear-gradient(to top, rgba(0,0,0,1) 10%, rgba(0,0,0,0.6) 30%, rgba(0,0,0,0))'
       }}
     >
-      <canvas ref={canvasRef} className="w-full h-full" style={{ mixBlendMode: 'plus-lighter' }} />
+      {style !== 'off' ? (
+        <canvas
+          ref={canvasRef}
+          className="w-full h-full"
+          style={{ mixBlendMode: 'plus-lighter' }}
+        />
+      ) : null}
     </div>
   )
 }

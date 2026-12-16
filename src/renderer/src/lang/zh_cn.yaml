@@ -40,12 +40,30 @@ appearance:
   theme-label: 主题
   theme-desc: 选择一个主题
   particle:
-    fireflies-label: 背景动画
-    fireflies-desc: 是否启用背景光斑动画，关闭后可节约🔋
-    granule-label: 点击动画
-    granule-desc: 是否启用点击粒子动画，关闭后可可节约🔋
-    waterfall-label: 按键动画
-    waterfall-desc: 是否启用按键瀑布动画（含踏板），关闭后可以关爱电脑
+    granule-label: 点击效果
+    granule-desc: 选择点击按键时的粒子效果
+    waterfall-style-label: 瀑布效果
+    waterfall-style-desc: 选择音符瀑布的绘制效果
+    key-style-label: 按键反馈
+    key-style-desc: 选择按键触发时的视觉反馈
+    background-style-label: 背景效果
+    background-style-desc: 选择背景动画
+    glow-style-label: 键盘光效
+    glow-style-desc: 选择键盘上方的光效
+    effect:
+      off: 关闭
+      gradient: 主题渐变
+      crystal: 冰晶
+      constellation: 连星
+      spark: 星火
+      mist: 迷雾
+      firefly: 萤火
+      fireflies: 漂浮光斑
+      starfield: 星海旅行
+      snow: 落雪
+      halo: 光晕
+      electric: 感电
+      click: 点击粒子
     waterfall-speed-label: 音符瀑布速度
     waterfall-speed-desc: 音符瀑布速度的参考值，实际速度还与帧率有关
 devices:

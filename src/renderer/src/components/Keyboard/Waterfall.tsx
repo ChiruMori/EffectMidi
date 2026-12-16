@@ -3,16 +3,20 @@ import React, { useEffect, useImperativeHandle, useRef, useState } from 'react'
 import C, { ThemeTypeEnum } from '@renderer/common/colors'
 import paddelUp from '@renderer/assets/pedalup.svg'
 import paddelDown from '@renderer/assets/pedaldown.svg'
-import Hanabi, { HanabiRef } from './Hanabi'
+import type { VisualEffects } from '@renderer/config/visualEffects'
 import { useAppSelector } from '@renderer/common/store'
 import { particleSelector } from '@renderer/config'
 import { WaterfallModel } from './waterfallModel'
+import { paintWaterfallNote } from './waterfallPainter'
 import { frameScheduler } from '@renderer/common/frameScheduler'
+import { resizeCanvasToElement } from '@renderer/common/canvas'
 
 export interface WaterfallProps {
   theme: ThemeTypeEnum
   isLocked?: () => boolean
   enabled?: boolean
+  effects: VisualEffects
+  reducedMotion: boolean
 }
 
 export interface WaterfallRef {
@@ -24,15 +28,19 @@ export interface WaterfallRef {
   isDrained: () => boolean
 }
 
+const pedalImages = [paddelDown, paddelUp].map((src) => {
+  const image = new Image()
+  image.src = src
+  return image
+})
 const padelPadding = 10
 const globalAlpha = 0.8
 
 const Waterfall = React.forwardRef(
   (props: WaterfallProps, ref: React.Ref<WaterfallRef>): JSX.Element => {
-    const { theme, enabled = true } = props
+    const { theme, enabled = true, effects } = props
     const [active, setActive] = useState<boolean>(true)
     const canvasRef = useRef<HTMLCanvasElement | null>(null)
-    const hanabiRef = useRef<HanabiRef>(null)
     const model = useRef(new WaterfallModel())
     const isLockedRef = useRef(props.isLocked)
     isLockedRef.current = props.isLocked
@@ -40,53 +48,45 @@ const Waterfall = React.forwardRef(
 
     function step(deltaMs: number): void {
       model.current.step(deltaMs, baseSpeed)
-      if (model.current.paused) return
-      model.current.rects.forEach((rect) => {
-        if (!rect.grow) return
-        const fromX = canvasRef.current!.width * rect.from
-        const toX = canvasRef.current!.width * rect.to
-        hanabiRef.current?.emitParticles(fromX, toX - fromX, deltaMs)
-      })
     }
 
     function draw(ctx: CanvasRenderingContext2D): void {
       ctx.clearRect(0, 0, canvasRef.current!.width, canvasRef.current!.height)
-      ctx.globalAlpha = globalAlpha
-      // 渐变色填充
-      const gradient = ctx.createLinearGradient(0, 0, 0, canvasRef.current!.height)
-      gradient.addColorStop(0, C(theme).main)
-      gradient.addColorStop(1, C(theme).sub)
-      ctx.fillStyle = gradient
-      ctx.strokeStyle = '#fff'
-      ctx.lineWidth = 2
-      // 绘制矩形（圆角矩形，白色描边）
+      ctx.globalAlpha = 1
       model.current.rects.forEach((rect) => {
-        const fromX = canvasRef.current!.width * rect.from
-        const toX = canvasRef.current!.width * rect.to
-        ctx.beginPath()
-        ctx.roundRect(fromX, rect.y!, toX - fromX, rect.height!, 5)
-        ctx.closePath()
-        ctx.fill()
-        ctx.stroke()
+        const width = canvasRef.current!.width
+        if (rect.y > canvasRef.current!.height || rect.y + rect.height < 0) return
+        paintWaterfallNote(
+          ctx,
+          {
+            x: width * rect.from,
+            y: rect.y,
+            width: width * (rect.to - rect.from),
+            height: rect.height
+          },
+          effects.waterfallStyle,
+          C(theme).main,
+          C(theme).sub
+        )
       })
       // 绘制踏板符号（SVG 文件）
       ctx.strokeStyle = C(theme)?.main ?? '#fff'
       model.current.pedals.forEach((padel) => {
-        const img = new Image()
+        const img = pedalImages[padel.type === 'down' ? 0 : 1]
         ctx.beginPath()
         ctx.globalAlpha = globalAlpha
         if (padel.type === 'down') {
           // 踩下踏板符号，先绘制符号，再绘制踏板分割线
-          img.src = paddelDown
-          ctx.drawImage(img, padelPadding, padel.y - 13 - padelPadding, 20, 13)
+          if (img.complete && img.naturalWidth)
+            ctx.drawImage(img, padelPadding, padel.y - 13 - padelPadding, 20, 13)
           ctx.moveTo(0, padel.y)
           ctx.lineTo(canvasRef.current!.width, padel.y)
         } else {
           // 抬起踏板符号，先绘制踏板分割线，再绘制符号
-          img.src = paddelUp
           ctx.moveTo(0, padel.y)
           ctx.lineTo(canvasRef.current!.width, padel.y)
-          ctx.drawImage(img, padelPadding, padel.y + padelPadding, 12, 13)
+          if (img.complete && img.naturalWidth)
+            ctx.drawImage(img, padelPadding, padel.y + padelPadding, 12, 13)
         }
         ctx.closePath()
         ctx.stroke()
@@ -97,8 +97,7 @@ const Waterfall = React.forwardRef(
       const canvas = canvasRef.current
       if (canvas) {
         // 重置为父容器（DIV）大小
-        canvas!.height = canvas!.clientHeight
-        canvas!.width = canvas!.clientWidth
+        resizeCanvasToElement(canvas)
       }
     }
 
@@ -109,7 +108,6 @@ const Waterfall = React.forwardRef(
         setActive(visible || locked)
         if (!visible && !locked) {
           model.current.clear()
-          hanabiRef.current?.clear()
         }
       }
       document.addEventListener('visibilitychange', handleVisibilityChange)
@@ -124,8 +122,8 @@ const Waterfall = React.forwardRef(
       if (!enabled) return
 
       if (ctx) {
-        canvas!.width = window.innerWidth
-        canvas!.height = window.innerHeight
+        // 统一瀑布与粒子层使用的坐标空间，避免首次播放时粒子尾迹偏离瀑布底边。
+        handleResize()
         window.addEventListener('resize', handleResize)
       }
       const unsubscribe = frameScheduler.subscribe((deltaMs) => {
@@ -139,7 +137,7 @@ const Waterfall = React.forwardRef(
         unmounted = true
         unsubscribe()
       }
-    }, [theme, baseSpeed, active, enabled])
+    }, [theme, baseSpeed, active, enabled, effects.waterfallStyle])
 
     // 对外暴露的方法
     useImperativeHandle(
@@ -166,23 +164,19 @@ const Waterfall = React.forwardRef(
         },
         clear: (): void => {
           model.current.clear()
-          hanabiRef.current?.clear()
           const canvas = canvasRef.current
           canvas?.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height)
         },
         setPaused: (paused: boolean): void => {
           model.current.setPaused(paused)
-          hanabiRef.current?.setPaused(paused)
         },
-        isDrained: (): boolean =>
-          !enabled || (model.current.isDrained() && (hanabiRef.current?.isDrained() ?? true))
+        isDrained: (): boolean => !enabled || model.current.isDrained()
       }),
-      [active, enabled]
+      [active, enabled, effects.waterfallStyle]
     )
 
     return (
       <div className="absolute w-full h-5/6 top-0 left-0 pointer-events-none z-0">
-        <Hanabi ref={hanabiRef} theme={theme} enabled={enabled} />
         <canvas className="size-full" ref={canvasRef} />
       </div>
     )

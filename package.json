@@ -1,6 +1,6 @@
 {
   "name": "effect-midi",
-  "version": "v1.2.0-beta.b02",
+  "version": "v1.2.0-beta.b05",
   "description": "Effect Led Midi Controller",
   "license": "GPL-3.0-only",
   "main": "./out/main/index.js",
@@ -39,6 +39,7 @@
     "electron-updater": "^6.1.7",
     "midi-file": "^1.2.4",
     "node-hid": "^3.1.2",
+    "pixi.js": "8.23.0",
     "react-colorful": "^5.6.1",
     "react-redux": "^9.2.0",
     "redux-persist": "^6.0.0",
