@@ -152,7 +152,7 @@ const Waterfall = React.forwardRef(
         },
         rectEnd: (key: string): void => {
           // 页面不可见时，仍处理音符的释放，防止恢复可见后，音符不自动释放
-          if (enabled) model.current.end(key)
+          model.current.end(key)
         },
         setPadel: (down: boolean): void => {
           // 页面不可见时，忽略踏板事件

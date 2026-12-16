@@ -1,4 +1,4 @@
-import React, { useEffect, useImperativeHandle, useRef } from 'react'
+import React, { useEffect, useImperativeHandle, useRef, useState } from 'react'
 import C, { ThemeTypeEnum } from '@renderer/common/colors'
 import { frameScheduler } from '@renderer/common/frameScheduler'
 import { resizeCanvasToElement } from '@renderer/common/canvas'
@@ -53,6 +53,7 @@ const gradientPosition = 0.85
 const Hanabi = React.forwardRef((props: ParticlesProps, ref: React.Ref<HanabiRef>): JSX.Element => {
   const { theme, enabled = true, reducedMotion = false } = props
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const [hasActivity, setHasActivity] = useState(false)
   const particles = useRef<Particle[]>([])
   const paused = useRef(false)
   const emissionRemainder = useRef(0)
@@ -120,6 +121,7 @@ const Hanabi = React.forwardRef((props: ParticlesProps, ref: React.Ref<HanabiRef
       particles.current = []
       emissionRemainder.current = 0
       heldNotes.current.clear()
+      setHasActivity(false)
     }
     const canvas = canvasRef.current
     const ctx = canvas?.getContext('2d')
@@ -138,9 +140,14 @@ const Hanabi = React.forwardRef((props: ParticlesProps, ref: React.Ref<HanabiRef
       window.addEventListener('resize', resize)
     }
     const unsubscribe =
-      enabled && !reducedMotion
+      enabled && !reducedMotion && hasActivity && ctx
         ? frameScheduler.subscribe((deltaMs) => {
             if (unmounted || !ctx) return
+            if (heldNotes.current.size === 0 && particles.current.length === 0) {
+              ctx.clearRect(0, 0, canvas?.width ?? 0, canvas?.height ?? 0)
+              setHasActivity(false)
+              return
+            }
             if (!paused.current) {
               const width = canvas?.clientWidth ?? 0
               for (const note of heldNotes.current.values()) {
@@ -168,13 +175,16 @@ const Hanabi = React.forwardRef((props: ParticlesProps, ref: React.Ref<HanabiRef
       unsubscribe()
       window.removeEventListener('resize', resize)
     }
-  }, [theme, enabled, reducedMotion])
+  }, [theme, enabled, reducedMotion, hasActivity])
 
   useImperativeHandle(
     ref,
     () => ({
       noteOn: (key, from, to): void => {
-        if (!paused.current && enabled && !reducedMotion) heldNotes.current.set(key, { from, to })
+        if (!paused.current && enabled && !reducedMotion) {
+          heldNotes.current.set(key, { from, to })
+          setHasActivity(true)
+        }
       },
       noteOff: (key): void => {
         heldNotes.current.delete(key)
@@ -190,12 +200,14 @@ const Hanabi = React.forwardRef((props: ParticlesProps, ref: React.Ref<HanabiRef
           const particleX = x + Math.random() * width
           particles.current.push(createParticle(particleX))
         }
+        if (particleCount > 0) setHasActivity(true)
       },
       clear: (): void => {
         particles.current = []
         heldNotes.current.clear()
         paused.current = false
         emissionRemainder.current = 0
+        setHasActivity(false)
         const canvas = canvasRef.current
         canvas?.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height)
       },
